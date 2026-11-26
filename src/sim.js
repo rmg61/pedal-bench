@@ -23,20 +23,26 @@ function dspInit(e, fs) {
   else if (e.kind === 'crush') { e.cnt = 0; e.held = 0; e.lp = 0; }
   else if (e.kind === 'revrev') {
     var sc = fs / 44100;
-    e.combs = [1116, 1188, 1277, 1356].map(function (d) { d = Math.round(d * sc); return { b: new Float64Array(d), i: 0, s: 0 }; });
-    e.aps = [556, 441].map(function (d) { d = Math.round(d * sc); return { b: new Float64Array(d), i: 0 }; });
-    e.L = Math.max(64, e.L); e.ring = new Float64Array(2 * e.L); e.w = 0; e.n = 0; e.fade = Math.min(Math.round(0.012 * fs), e.L >> 2);
+    // Freeverb-style tank: 8 damped combs + 4 all-passes, with a short pre-delay
+    e.combs = [1116, 1188, 1277, 1356, 1422, 1491, 1557, 1617].map(function (d) { d = Math.round(d * sc); return { b: new Float64Array(d), i: 0, s: 0 }; });
+    e.aps = [556, 441, 341, 225].map(function (d) { d = Math.round(d * sc); return { b: new Float64Array(d), i: 0 }; });
+    e.pre = new Float64Array(Math.round(0.02 * fs)); e.pi = 0;
+    e.L = Math.max(256, e.L); e.R = 3 * e.L; e.ring = new Float64Array(e.R); e.n = 0;
+    e.dryG = 0;
   }
 }
 function dspPre(e) {
   if (e.kind === 'delay') { e.f += e.al * (e.buf[e.idx] - e.f); e.wet = e.mix * e.f; e.dryG = 1; }
   else if (e.kind === 'crush') { e.dryG = 1 - e.mix; e.wet = e.mix * e.held; }
   else if (e.kind === 'revrev') {
-    var L = e.L, j = e.n % L, chunk = Math.floor(e.n / L);
-    if (chunk < 1) { e.wet = 0; return; }
-    var prevStart = ((chunk - 1) % 2) * L, v = e.ring[prevStart + (L - 1 - j)];
-    var env = Math.min(1, j / e.fade, (L - 1 - j) / e.fade);
-    e.wet = e.mix * v * env; e.dryG = 1;
+    // two read heads run backwards through the recorded reverb, half a window apart,
+    // each shaped by a sin^2 window so they crossfade into one continuous reversed stream
+    var L = e.L, n = e.n, out = 0;
+    for (var h = 0; h < 2; h++) {
+      var loc = (n + h * (L >> 1)) % L, w = Math.sin(Math.PI * loc / L), idx = n - 1 - 2 * loc;
+      if (idx >= 0) out += e.ring[idx % e.R] * w * w;
+    }
+    e.wet = e.mix * out; e.dryG = 0;
   }
 }
 function dspPush(e, x) {
@@ -45,11 +51,11 @@ function dspPush(e, x) {
     if (++e.cnt >= e.N) { e.cnt = 0; var q = Math.pow(2, e.bits - 1), xc = Math.max(-1, Math.min(1, x / 0.4)); e.held = 0.4 * Math.round(xc * q) / q; }
   }
   else if (e.kind === 'revrev') {
-    var out = 0;
-    for (var k = 0; k < e.combs.length; k++) { var c = e.combs[k], y = c.b[c.i]; c.s = y * 0.6 + c.s * 0.4; c.b[c.i] = x + c.s * e.fb; if (++c.i >= c.b.length) c.i = 0; out += y; }
-    for (k = 0; k < e.aps.length; k++) { var a = e.aps[k], bv = a.b[a.i], yy = -out + bv; a.b[a.i] = out + bv * 0.5; if (++a.i >= a.b.length) a.i = 0; out = yy; }
-    var L = e.L, chunk = Math.floor(e.n / L), j = e.n % L;
-    e.ring[(chunk % 2) * L + j] = out * 0.35;
+    var xin = e.pre[e.pi]; e.pre[e.pi] = x; if (++e.pi >= e.pre.length) e.pi = 0;
+    var acc = 0, inp = xin * 0.03;
+    for (var k = 0; k < e.combs.length; k++) { var c = e.combs[k], y = c.b[c.i]; c.s = y * (1 - e.damp) + c.s * e.damp; c.b[c.i] = inp + c.s * e.fb; if (++c.i >= c.b.length) c.i = 0; acc += y; }
+    for (k = 0; k < e.aps.length; k++) { var a = e.aps[k], bv = a.b[a.i], yy = -acc + bv; a.b[a.i] = acc + bv * 0.5; if (++a.i >= a.b.length) a.i = 0; acc = yy; }
+    e.ring[e.n % e.R] = acc * 4;
     e.n++;
   }
 }

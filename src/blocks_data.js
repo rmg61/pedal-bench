@@ -241,13 +241,75 @@ var BLOCKS = {
     ],
     wires: [], ports: { in: 'Cin.0', out: 'BC.1' }, knobs: [['BC', 'Bits', 'bits'], ['BC', 'Rate', 'rate'], ['BC', 'Mix', 'mix']] },
 
-  revreverb: { name: 'Reverse reverb', cat: 'Delay & digital', desc: 'Digital reverb chip (modelled) that records the reverb in chunks and plays each one backwards, so the sound swells up into every note. Length sets the chunk size.',
+  revreverb: { name: 'Reverse reverb', cat: 'Delay & digital', desc: 'Digital reverse-reverb chip (modelled): a dense reverb is recorded and played back backwards in overlapping, crossfaded windows, so each note swells up out of nothing. Output is wet only: blend it with the dry signal using Wet/dry blend.',
     parts: [
       ['cap', 'Cin', 40, 100, 0, 0, { value: '100n' }], ['resistor', 'R1', 80, 140, 1, 0, { value: '1M' }], ['gnd', 'G1', 80, 200, 0, 0, {}],
-      ['revreverb', 'RV', 120, 100, 0, 0, { time: 5, decay: 6, mix: 6, name: 'Reverse' }]
+      ['revreverb', 'RV', 120, 100, 0, 0, { time: 5, decay: 6, mix: 7, name: 'Reverse' }]
     ],
-    wires: [], ports: { in: 'Cin.0', out: 'RV.1' }, knobs: [['RV', 'Length', 'time'], ['RV', 'Decay', 'decay'], ['RV', 'Mix', 'mix']] },
+    wires: [], ports: { in: 'Cin.0', out: 'RV.1' }, knobs: [['RV', 'Length', 'time'], ['RV', 'Decay', 'decay'], ['RV', 'Level', 'mix']] },
 
+  hizbuf: { name: 'Hi-Z input buffer', cat: 'Utility', desc: 'Bootstrapped JFET buffer: about 20 MΩ input impedance, so even long cables and passive pickups keep all their sparkle. Low-impedance output.',
+    parts: [
+      ['cap', 'Cin', 40, 160, 0, 0, { value: '22n' }],
+      ['jfet', 'J1', 120, 160, 0, 0, { model: '2N5457' }],
+      ['vcc', 'V1', 140, 100, 0, 0, {}],
+      ['resistor', 'Rg', 80, 220, 1, 0, { value: '1M' }],
+      ['resistor', 'Rt', 40, 260, 0, 0, { value: '2.2M' }],
+      ['vcc', 'V2', 0, 240, 0, 0, {}],
+      ['resistor', 'Rb', 80, 300, 1, 0, { value: '2.2M' }],
+      ['gnd', 'G1', 80, 360, 0, 0, {}],
+      ['ecap', 'Cb', 120, 260, 2, 0, { value: '1u' }],
+      ['resistor', 'Rs', 200, 240, 1, 0, { value: '10k' }],
+      ['gnd', 'G2', 200, 300, 0, 0, {}],
+      ['ecap', 'Cout', 240, 200, 0, 0, { value: '1u' }]
+    ],
+    wires: [['Cin.1', 'Rg.0'], ['J1.2', 'Rs.0'], ['Cb.0', 'Rs.0', true]],
+    ports: { in: 'Cin.0', out: 'Cout.1' } },
+  wettone: withVref({ name: 'Wet tone', cat: 'Tone shaping', desc: 'Tone control for an effect (wet) signal: turn down to darken the reverb or delay, up to brighten it. Buffered so it doesn’t load the next block.',
+    parts: [
+      ['pot', 'VR1', 40, 100, 0, 0, { value: '100k', taper: 'C', pos: 6, name: 'Tone' }],
+      ['resistor', 'R1', 120, 100, 0, 0, { value: '1k' }],
+      ['cap', 'C1', 160, 140, 1, 0, { value: '10n' }],
+      ['gnd', 'G1', 160, 200, 0, 0, {}],
+      ['cap', 'Cc', 200, 100, 0, 0, { value: '100n' }],
+      ['opamp', 'U1', 320, 120, 0, 1, { model: 'TL072' }],
+      ['resistor', 'Rb', 240, 180, 1, 0, { value: '1M' }],
+      ['resistor', 'Rf', 320, 40, 0, 0, { value: '1k' }],
+      ['ecap', 'Cout', 400, 120, 0, 0, { value: '1u' }]
+    ],
+    wires: [['VR1.1', 'VR1.0'], ['Cc.1', 'Rb.0'], ['Cc.1', 'U1.0', true], ['U1.1', 'Rf.0'], ['Rf.1', 'U1.2'], ['Rb.1', 'VA.0']],
+    ports: { in: 'VR1.0', out: 'Cout.1' }, knobs: [['VR1', 'Tone']] }, 240, 260),
+  wetmix: withVref({ name: 'Wet mixer', cat: 'Utility', desc: 'Sums up to three wet effect signals (e.g. reverse reverb + delay + modulation), each with its own level, before they’re blended with the dry signal. Not phase-inverted, so it blends cleanly with dry.',
+    parts: [
+      ['pot', 'VRA', 60, 100, 2, 0, { value: '100k', taper: 'A', pos: 8, name: 'Wet 1' }],
+      ['gnd', 'GA', 120, 120, 0, 0, {}],
+      ['cap', 'CA', 140, 60, 0, 0, { value: '220n' }],
+      ['resistor', 'RA', 220, 60, 0, 0, { value: '100k' }],
+      ['pot', 'VRB', 60, 220, 2, 0, { value: '100k', taper: 'A', pos: 8, name: 'Wet 2' }],
+      ['gnd', 'GB', 120, 240, 0, 0, {}],
+      ['cap', 'CB', 140, 180, 0, 0, { value: '220n' }],
+      ['resistor', 'RB', 220, 180, 0, 0, { value: '100k' }],
+      ['pot', 'VRC', 60, 340, 2, 0, { value: '100k', taper: 'A', pos: 8, name: 'Wet 3' }],
+      ['gnd', 'GC', 120, 360, 0, 0, {}],
+      ['cap', 'CC', 140, 300, 0, 0, { value: '220n' }],
+      ['resistor', 'RC', 220, 300, 0, 0, { value: '100k' }],
+      ['opamp', 'U1', 340, 200, 0, 1, { model: 'TL072' }],
+      ['resistor', 'Rf', 340, 120, 0, 0, { value: '30k' }],
+      ['resistor', 'Rg', 300, 80, 1, 0, { value: '10k' }],
+      ['ecap', 'Cg', 300, 0, 3, 0, { value: '10u' }],
+      ['gnd', 'Gg', 300, -60, 2, 0, {}],
+      ['resistor', 'Rbias', 260, 340, 1, 0, { value: '100k' }],
+      ['ecap', 'Cout', 420, 200, 0, 0, { value: '1u' }]
+    ],
+    wires: [['VRA.1', 'CA.0'], ['VRA.0', 'GA.0'], ['VRB.1', 'CB.0'], ['VRB.0', 'GB.0'], ['VRC.1', 'CC.0'], ['VRC.0', 'GC.0'], ['RA.1', 'RB.1'], ['RB.1', 'RC.1'], ['RC.1', 'U1.0'], ['Rf.0', 'U1.1'], ['Rf.1', 'U1.2'], ['Rf.0', 'Rg.1']],
+    ports: { inA: 'VRA.2', inB: 'VRB.2', inC: 'VRC.2', out: 'Cout.1' }, portLabels: { inA: 'W1', inB: 'W2', inC: 'W3' },
+    knobs: [['VRA', 'Wet 1'], ['VRB', 'Wet 2'], ['VRC', 'Wet 3']] }, 260, 380),
+  wetdry: { name: 'Wet/dry blend', cat: 'Utility', desc: 'Blends the effect (wet) with your untouched guitar (dry). Mix at 0 is all dry, 10 is all wet.',
+    parts: [
+      ['resistor', 'RA', 40, 60, 0, 0, { value: '10k' }], ['resistor', 'RB', 40, 140, 0, 0, { value: '10k' }],
+      ['pot', 'VR1', 80, 100, 3, 0, { value: '100k', taper: 'B', pos: 5, name: 'Mix' }]
+    ],
+    wires: [], ports: { inA: 'RA.0', inB: 'RB.0', out: 'VR1.1' }, portLabels: { inA: 'Wet', inB: 'Dry' }, knobs: [['VR1', 'Mix']] },
   blend: { name: 'Clean blend', cat: 'Utility', desc: 'Mixes two signals. Wire the effect into A (wet) and the clean signal into B.',
     parts: [
       ['resistor', 'RA', 40, 60, 0, 0, { value: '10k' }], ['resistor', 'RB', 40, 140, 0, 0, { value: '10k' }],

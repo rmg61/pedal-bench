@@ -333,20 +333,26 @@ function dspInit(e, fs) {
   else if (e.kind === 'crush') { e.cnt = 0; e.held = 0; e.lp = 0; }
   else if (e.kind === 'revrev') {
     var sc = fs / 44100;
-    e.combs = [1116, 1188, 1277, 1356].map(function (d) { d = Math.round(d * sc); return { b: new Float64Array(d), i: 0, s: 0 }; });
-    e.aps = [556, 441].map(function (d) { d = Math.round(d * sc); return { b: new Float64Array(d), i: 0 }; });
-    e.L = Math.max(64, e.L); e.ring = new Float64Array(2 * e.L); e.w = 0; e.n = 0; e.fade = Math.min(Math.round(0.012 * fs), e.L >> 2);
+    // Freeverb-style tank: 8 damped combs + 4 all-passes, with a short pre-delay
+    e.combs = [1116, 1188, 1277, 1356, 1422, 1491, 1557, 1617].map(function (d) { d = Math.round(d * sc); return { b: new Float64Array(d), i: 0, s: 0 }; });
+    e.aps = [556, 441, 341, 225].map(function (d) { d = Math.round(d * sc); return { b: new Float64Array(d), i: 0 }; });
+    e.pre = new Float64Array(Math.round(0.02 * fs)); e.pi = 0;
+    e.L = Math.max(256, e.L); e.R = 3 * e.L; e.ring = new Float64Array(e.R); e.n = 0;
+    e.dryG = 0;
   }
 }
 function dspPre(e) {
   if (e.kind === 'delay') { e.f += e.al * (e.buf[e.idx] - e.f); e.wet = e.mix * e.f; e.dryG = 1; }
   else if (e.kind === 'crush') { e.dryG = 1 - e.mix; e.wet = e.mix * e.held; }
   else if (e.kind === 'revrev') {
-    var L = e.L, j = e.n % L, chunk = Math.floor(e.n / L);
-    if (chunk < 1) { e.wet = 0; return; }
-    var prevStart = ((chunk - 1) % 2) * L, v = e.ring[prevStart + (L - 1 - j)];
-    var env = Math.min(1, j / e.fade, (L - 1 - j) / e.fade);
-    e.wet = e.mix * v * env; e.dryG = 1;
+    // two read heads run backwards through the recorded reverb, half a window apart,
+    // each shaped by a sin^2 window so they crossfade into one continuous reversed stream
+    var L = e.L, n = e.n, out = 0;
+    for (var h = 0; h < 2; h++) {
+      var loc = (n + h * (L >> 1)) % L, w = Math.sin(Math.PI * loc / L), idx = n - 1 - 2 * loc;
+      if (idx >= 0) out += e.ring[idx % e.R] * w * w;
+    }
+    e.wet = e.mix * out; e.dryG = 0;
   }
 }
 function dspPush(e, x) {
@@ -355,11 +361,11 @@ function dspPush(e, x) {
     if (++e.cnt >= e.N) { e.cnt = 0; var q = Math.pow(2, e.bits - 1), xc = Math.max(-1, Math.min(1, x / 0.4)); e.held = 0.4 * Math.round(xc * q) / q; }
   }
   else if (e.kind === 'revrev') {
-    var out = 0;
-    for (var k = 0; k < e.combs.length; k++) { var c = e.combs[k], y = c.b[c.i]; c.s = y * 0.6 + c.s * 0.4; c.b[c.i] = x + c.s * e.fb; if (++c.i >= c.b.length) c.i = 0; out += y; }
-    for (k = 0; k < e.aps.length; k++) { var a = e.aps[k], bv = a.b[a.i], yy = -out + bv; a.b[a.i] = out + bv * 0.5; if (++a.i >= a.b.length) a.i = 0; out = yy; }
-    var L = e.L, chunk = Math.floor(e.n / L), j = e.n % L;
-    e.ring[(chunk % 2) * L + j] = out * 0.35;
+    var xin = e.pre[e.pi]; e.pre[e.pi] = x; if (++e.pi >= e.pre.length) e.pi = 0;
+    var acc = 0, inp = xin * 0.03;
+    for (var k = 0; k < e.combs.length; k++) { var c = e.combs[k], y = c.b[c.i]; c.s = y * (1 - e.damp) + c.s * e.damp; c.b[c.i] = inp + c.s * e.fb; if (++c.i >= c.b.length) c.i = 0; acc += y; }
+    for (k = 0; k < e.aps.length; k++) { var a = e.aps[k], bv = a.b[a.i], yy = -acc + bv; a.b[a.i] = acc + bv * 0.5; if (++a.i >= a.b.length) a.i = 0; acc = yy; }
+    e.ring[e.n % e.R] = acc * 4;
     e.n++;
   }
 }
@@ -779,7 +785,7 @@ function fmtValue(v, unit) {
 
 function crushBits(k) { return Math.max(2, Math.round(16 - 1.4 * Math.max(0, Math.min(10, k)))); }
 function crushHold(k) { return Math.max(1, Math.round(Math.exp(Math.log(40) * Math.max(0, Math.min(10, k)) / 10))); }
-function revMs(t) { return 150 + 75 * Math.max(0, Math.min(10, t)); }
+function revMs(t) { return 200 + 100 * Math.max(0, Math.min(10, t)); }
 function lfoHz(t) { return 0.1 * Math.exp(Math.log(80) * Math.max(0, Math.min(10, t)) / 10); }
 function delayMs(t) { return 30 * Math.exp(Math.log(800 / 30) * Math.max(0, Math.min(10, t)) / 10); }
 function potTaper(p, taper) {
@@ -935,7 +941,8 @@ function buildNetlist(circuit, vcc) {
         break;
       }
       case 'revreverb': {
-        els.push({ t: 'DSP', kind: 'revrev', a: N(p, 0), o: N(p, 1), L: Math.round(revMs(pr.time == null ? 5 : pr.time) / 1000 * 44100), fb: 0.6 + 0.035 * (pr.decay == null ? 6 : pr.decay), mix: 1.6 * (pr.mix == null ? 6 : pr.mix) / 10 });
+        var dk = pr.decay == null ? 6 : pr.decay;
+        els.push({ t: 'DSP', kind: 'revrev', a: N(p, 0), o: N(p, 1), L: Math.round(revMs(pr.time == null ? 5 : pr.time) / 1000 * 44100), fb: 0.7 + 0.027 * dk, damp: 0.45 - 0.025 * dk, mix: 1.5 * (pr.mix == null ? 7 : pr.mix) / 10 });
         break;
       }
       case 'lfo': els.push({ t: 'LFO', o: N(p, 0), f: lfoHz(pr.rate == null ? 4 : pr.rate), lo: 0, hi: 5 }); break;
@@ -1427,13 +1434,75 @@ var BLOCKS = {
     ],
     wires: [], ports: { in: 'Cin.0', out: 'BC.1' }, knobs: [['BC', 'Bits', 'bits'], ['BC', 'Rate', 'rate'], ['BC', 'Mix', 'mix']] },
 
-  revreverb: { name: 'Reverse reverb', cat: 'Delay & digital', desc: 'Digital reverb chip (modelled) that records the reverb in chunks and plays each one backwards, so the sound swells up into every note. Length sets the chunk size.',
+  revreverb: { name: 'Reverse reverb', cat: 'Delay & digital', desc: 'Digital reverse-reverb chip (modelled): a dense reverb is recorded and played back backwards in overlapping, crossfaded windows, so each note swells up out of nothing. Output is wet only: blend it with the dry signal using Wet/dry blend.',
     parts: [
       ['cap', 'Cin', 40, 100, 0, 0, { value: '100n' }], ['resistor', 'R1', 80, 140, 1, 0, { value: '1M' }], ['gnd', 'G1', 80, 200, 0, 0, {}],
-      ['revreverb', 'RV', 120, 100, 0, 0, { time: 5, decay: 6, mix: 6, name: 'Reverse' }]
+      ['revreverb', 'RV', 120, 100, 0, 0, { time: 5, decay: 6, mix: 7, name: 'Reverse' }]
     ],
-    wires: [], ports: { in: 'Cin.0', out: 'RV.1' }, knobs: [['RV', 'Length', 'time'], ['RV', 'Decay', 'decay'], ['RV', 'Mix', 'mix']] },
+    wires: [], ports: { in: 'Cin.0', out: 'RV.1' }, knobs: [['RV', 'Length', 'time'], ['RV', 'Decay', 'decay'], ['RV', 'Level', 'mix']] },
 
+  hizbuf: { name: 'Hi-Z input buffer', cat: 'Utility', desc: 'Bootstrapped JFET buffer: about 20 MΩ input impedance, so even long cables and passive pickups keep all their sparkle. Low-impedance output.',
+    parts: [
+      ['cap', 'Cin', 40, 160, 0, 0, { value: '22n' }],
+      ['jfet', 'J1', 120, 160, 0, 0, { model: '2N5457' }],
+      ['vcc', 'V1', 140, 100, 0, 0, {}],
+      ['resistor', 'Rg', 80, 220, 1, 0, { value: '1M' }],
+      ['resistor', 'Rt', 40, 260, 0, 0, { value: '2.2M' }],
+      ['vcc', 'V2', 0, 240, 0, 0, {}],
+      ['resistor', 'Rb', 80, 300, 1, 0, { value: '2.2M' }],
+      ['gnd', 'G1', 80, 360, 0, 0, {}],
+      ['ecap', 'Cb', 120, 260, 2, 0, { value: '1u' }],
+      ['resistor', 'Rs', 200, 240, 1, 0, { value: '10k' }],
+      ['gnd', 'G2', 200, 300, 0, 0, {}],
+      ['ecap', 'Cout', 240, 200, 0, 0, { value: '1u' }]
+    ],
+    wires: [['Cin.1', 'Rg.0'], ['J1.2', 'Rs.0'], ['Cb.0', 'Rs.0', true]],
+    ports: { in: 'Cin.0', out: 'Cout.1' } },
+  wettone: withVref({ name: 'Wet tone', cat: 'Tone shaping', desc: 'Tone control for an effect (wet) signal: turn down to darken the reverb or delay, up to brighten it. Buffered so it doesn’t load the next block.',
+    parts: [
+      ['pot', 'VR1', 40, 100, 0, 0, { value: '100k', taper: 'C', pos: 6, name: 'Tone' }],
+      ['resistor', 'R1', 120, 100, 0, 0, { value: '1k' }],
+      ['cap', 'C1', 160, 140, 1, 0, { value: '10n' }],
+      ['gnd', 'G1', 160, 200, 0, 0, {}],
+      ['cap', 'Cc', 200, 100, 0, 0, { value: '100n' }],
+      ['opamp', 'U1', 320, 120, 0, 1, { model: 'TL072' }],
+      ['resistor', 'Rb', 240, 180, 1, 0, { value: '1M' }],
+      ['resistor', 'Rf', 320, 40, 0, 0, { value: '1k' }],
+      ['ecap', 'Cout', 400, 120, 0, 0, { value: '1u' }]
+    ],
+    wires: [['VR1.1', 'VR1.0'], ['Cc.1', 'Rb.0'], ['Cc.1', 'U1.0', true], ['U1.1', 'Rf.0'], ['Rf.1', 'U1.2'], ['Rb.1', 'VA.0']],
+    ports: { in: 'VR1.0', out: 'Cout.1' }, knobs: [['VR1', 'Tone']] }, 240, 260),
+  wetmix: withVref({ name: 'Wet mixer', cat: 'Utility', desc: 'Sums up to three wet effect signals (e.g. reverse reverb + delay + modulation), each with its own level, before they’re blended with the dry signal. Not phase-inverted, so it blends cleanly with dry.',
+    parts: [
+      ['pot', 'VRA', 60, 100, 2, 0, { value: '100k', taper: 'A', pos: 8, name: 'Wet 1' }],
+      ['gnd', 'GA', 120, 120, 0, 0, {}],
+      ['cap', 'CA', 140, 60, 0, 0, { value: '220n' }],
+      ['resistor', 'RA', 220, 60, 0, 0, { value: '100k' }],
+      ['pot', 'VRB', 60, 220, 2, 0, { value: '100k', taper: 'A', pos: 8, name: 'Wet 2' }],
+      ['gnd', 'GB', 120, 240, 0, 0, {}],
+      ['cap', 'CB', 140, 180, 0, 0, { value: '220n' }],
+      ['resistor', 'RB', 220, 180, 0, 0, { value: '100k' }],
+      ['pot', 'VRC', 60, 340, 2, 0, { value: '100k', taper: 'A', pos: 8, name: 'Wet 3' }],
+      ['gnd', 'GC', 120, 360, 0, 0, {}],
+      ['cap', 'CC', 140, 300, 0, 0, { value: '220n' }],
+      ['resistor', 'RC', 220, 300, 0, 0, { value: '100k' }],
+      ['opamp', 'U1', 340, 200, 0, 1, { model: 'TL072' }],
+      ['resistor', 'Rf', 340, 120, 0, 0, { value: '30k' }],
+      ['resistor', 'Rg', 300, 80, 1, 0, { value: '10k' }],
+      ['ecap', 'Cg', 300, 0, 3, 0, { value: '10u' }],
+      ['gnd', 'Gg', 300, -60, 2, 0, {}],
+      ['resistor', 'Rbias', 260, 340, 1, 0, { value: '100k' }],
+      ['ecap', 'Cout', 420, 200, 0, 0, { value: '1u' }]
+    ],
+    wires: [['VRA.1', 'CA.0'], ['VRA.0', 'GA.0'], ['VRB.1', 'CB.0'], ['VRB.0', 'GB.0'], ['VRC.1', 'CC.0'], ['VRC.0', 'GC.0'], ['RA.1', 'RB.1'], ['RB.1', 'RC.1'], ['RC.1', 'U1.0'], ['Rf.0', 'U1.1'], ['Rf.1', 'U1.2'], ['Rf.0', 'Rg.1']],
+    ports: { inA: 'VRA.2', inB: 'VRB.2', inC: 'VRC.2', out: 'Cout.1' }, portLabels: { inA: 'W1', inB: 'W2', inC: 'W3' },
+    knobs: [['VRA', 'Wet 1'], ['VRB', 'Wet 2'], ['VRC', 'Wet 3']] }, 260, 380),
+  wetdry: { name: 'Wet/dry blend', cat: 'Utility', desc: 'Blends the effect (wet) with your untouched guitar (dry). Mix at 0 is all dry, 10 is all wet.',
+    parts: [
+      ['resistor', 'RA', 40, 60, 0, 0, { value: '10k' }], ['resistor', 'RB', 40, 140, 0, 0, { value: '10k' }],
+      ['pot', 'VR1', 80, 100, 3, 0, { value: '100k', taper: 'B', pos: 5, name: 'Mix' }]
+    ],
+    wires: [], ports: { inA: 'RA.0', inB: 'RB.0', out: 'VR1.1' }, portLabels: { inA: 'Wet', inB: 'Dry' }, knobs: [['VR1', 'Mix']] },
   blend: { name: 'Clean blend', cat: 'Utility', desc: 'Mixes two signals. Wire the effect into A (wet) and the clean signal into B.',
     parts: [
       ['resistor', 'RA', 40, 60, 0, 0, { value: '10k' }], ['resistor', 'RB', 40, 140, 0, 0, { value: '10k' }],
@@ -1590,7 +1659,7 @@ var UNIT = { resistor: 'Ω', cap: 'F', ecap: 'F', inductor: 'H', pot: 'Ω' };
 var CHIP_KNOBS = {
   delay: [['time', 'Time', 6], ['repeats', 'Repeats', 4], ['mix', 'Mix', 5]],
   crusher: [['bits', 'Bits', 6], ['rate', 'Rate', 5], ['mix', 'Mix', 10]],
-  revreverb: [['time', 'Length', 5], ['decay', 'Decay', 6], ['mix', 'Mix', 6]],
+  revreverb: [['time', 'Length', 5], ['decay', 'Decay', 6], ['mix', 'Level', 7]],
   lfo: [['rate', 'Rate', 4]]
 };
 function knobText(type, prop, v) {
@@ -1720,6 +1789,7 @@ function blkDef(b) { return BLOCKS[b.type] || { name: 'Schematic parts', cat: 'C
 function blkSize(b) {
   if (b.type === 'loose') return [BW, 70];
   if (b.type === 'mixer') return [270, 180];
+  if (b.type === 'wetmix') return [BW + 20, 140];
   var T = BLOCKS[b.type]; if (T && T.io) return [110, 60];
   return [BW, BH];
 }
@@ -2132,6 +2202,8 @@ function layoutSchematic() {
       x = Math.max(x, o.x + (b.x - ob.x));
       var yOverlap = b.y < ob.y + os[1] + 20 && b.y + s[1] + 20 > ob.y;
       if (yOverlap) x = Math.max(x, o.x + o.w + 110);
+      var feeds = circuit.wires.some(function (w) { return w.link && w.lf === ob.id && w.lt === b.id; });
+      if (feeds) x = Math.max(x, o.x + o.w + 110);
     });
     var port = b.ports.in || b.ports.inA || b.ports.out, py = port && pinPos(port) ? pinPos(port)[1] : (box[1] + box[3]) / 2;
     var ty = (b.y + s[1] / 2) * KY;
@@ -2215,7 +2287,7 @@ var BLOCK_PRESETS = {
   delaymix: { name: 'Blocks: Buffered overdrive + delay', blocks: [['input', 0, 160], ['inbuf', 160, 150], ['overdrive', 370, 150], ['delay', 580, 150], ['outamp', 790, 150], ['output', 1000, 160]], links: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5]] },
   parallel: { name: 'Blocks: Mixer (clean, fuzz, delay)', blocks: [['input', 0, 200], ['inbuf', 160, 190], ['fuzz', 380, 20], ['delay', 380, 360], ['mixer', 600, 170], ['output', 920, 230]], links: [[0, 1], [1, 2], [1, 3], [1, 4, 'inA'], [2, 4, 'inB'], [3, 4, 'inC'], [4, 5]] },
   phaser: { name: 'Blocks: Small Stone–style phaser', blocks: [['input', 0, 60], ['inbuf', 160, 50], ['phaser', 370, 50], ['volume', 580, 50], ['output', 790, 60]], links: [[0, 1], [1, 2], [2, 3], [3, 4]] },
-  reverse: { name: 'Blocks: Reverse reverb swell', blocks: [['input', 0, 60], ['inbuf', 160, 50], ['revreverb', 370, 50], ['outamp', 580, 50], ['output', 790, 60]], links: [[0, 1], [1, 2], [2, 3], [3, 4]] },
+  reverse: { name: 'Blocks: Reverse reverb (wet/dry)', blocks: [['input', 0, 190], ['hizbuf', 160, 180], ['revreverb', 380, 20], ['wettone', 590, 20], ['wetmix', 800, 0], ['wetdry', 1030, 180], ['output', 1240, 210]], links: [[0, 1], [1, 2], [2, 3], [3, 4, 'inA'], [4, 5, 'inA'], [1, 5, 'inB'], [5, 6]] },
   crush: { name: 'Blocks: Bit crusher fuzz', blocks: [['input', 0, 60], ['fuzz', 160, 50], ['crusher', 370, 50], ['lowpass', 580, 50], ['output', 790, 60]], links: [[0, 1], [1, 2], [2, 3], [3, 4]] },
   lead: { name: 'Blocks: Treble booster lead', blocks: [['input', 0, 60], ['treble', 170, 30], ['clipper', 380, 30], ['lowpass', 590, 30], ['output', 800, 60]], links: [[0, 1], [1, 2], [2, 3], [3, 4]] }
 };
@@ -2342,7 +2414,7 @@ function partLabels(p) {
     case 'vcc': txt(0, -10, '+' + supply + 'V', 'big'); break;
     case 'delay': side(0, -32, 'DELAY ' + Math.round(delayMs(pr.time == null ? 5 : pr.time)) + 'ms', p.ref + ' · rep ' + (+(pr.repeats || 0)).toFixed(1) + ' · mix ' + (+(pr.mix || 0)).toFixed(1), 'knob'); break;
     case 'crusher': side(0, -32, 'CRUSH ' + knobText('crusher', 'bits', pr.bits) + ' ' + knobText('crusher', 'rate', pr.rate), p.ref + ' · mix ' + (+(pr.mix == null ? 10 : pr.mix)).toFixed(1), 'knob'); break;
-    case 'revreverb': side(0, -32, 'REVERSE ' + knobText('revreverb', 'time', pr.time), p.ref + ' · decay ' + (+(pr.decay == null ? 6 : pr.decay)).toFixed(1) + ' · mix ' + (+(pr.mix == null ? 6 : pr.mix)).toFixed(1), 'knob'); break;
+    case 'revreverb': side(0, -32, 'REVERSE ' + knobText('revreverb', 'time', pr.time), p.ref + ' · decay ' + (+(pr.decay == null ? 6 : pr.decay)).toFixed(1) + ' · level ' + (+(pr.mix == null ? 7 : pr.mix)).toFixed(1), 'knob'); break;
     case 'lfo': side(0, -30, 'LFO ' + knobText('lfo', 'rate', pr.rate), p.ref, 'knob'); break;
     case 'vcr': side(0, -22, (pr.rmin || '2.2k') + '–' + (pr.rmax || '47k'), p.ref + ' OTA'); break;
   }
@@ -2675,7 +2747,7 @@ function renderInspector() {
     h += '<div class="toggle"><span>State</span><button class="sw' + (pr.on ? ' on' : '') + '" id="iSw"></button></div>';
   }
   if (p.type === 'crusher') h += '<div class="desc">A digital lo-fi chip, modelled as one part: it holds each sample for a while (lower sample rate) and rounds it to fewer bits, then blends that with the dry signal. Knobs are in Knobs &amp; switches.</div>';
-  if (p.type === 'revreverb') h += '<div class="desc">A digital reverb chip, modelled as one part: it records the reverb of each chunk of playing and plays it back reversed, so it swells into the next notes. Knobs are in Knobs &amp; switches.</div>';
+  if (p.type === 'revreverb') h += '<div class="desc">A digital reverse-reverb chip, modelled as one part: a dense reverb is recorded and played back backwards in overlapping crossfaded windows, so each note swells up out of nothing. It outputs only the wet (reversed) signal; blend it with dry using a Wet/dry blend. Knobs are in Knobs &amp; switches.</div>';
   if (p.type === 'lfo') h += '<div class="desc">Low-frequency oscillator: a slow triangle wave from 0 to 5 V, used to sweep modulation effects like phasers. Rate is in Knobs &amp; switches.</div>';
   if (p.type === 'vcr') {
     h += '<div class="desc">A resistance set by the voltage on its control pin: 0 V gives the low value, 5 V the high value (sweeping smoothly in between). This is how OTA chips like the CA3094/LM13700 act in phasers.</div>';

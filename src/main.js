@@ -62,7 +62,7 @@ var UNIT = { resistor: 'Ω', cap: 'F', ecap: 'F', inductor: 'H', pot: 'Ω' };
 var CHIP_KNOBS = {
   delay: [['time', 'Time', 6], ['repeats', 'Repeats', 4], ['mix', 'Mix', 5]],
   crusher: [['bits', 'Bits', 6], ['rate', 'Rate', 5], ['mix', 'Mix', 10]],
-  revreverb: [['time', 'Length', 5], ['decay', 'Decay', 6], ['mix', 'Mix', 6]],
+  revreverb: [['time', 'Length', 5], ['decay', 'Decay', 6], ['mix', 'Level', 7]],
   lfo: [['rate', 'Rate', 4]]
 };
 function knobText(type, prop, v) {
@@ -298,7 +298,7 @@ function partLabels(p) {
     case 'vcc': txt(0, -10, '+' + supply + 'V', 'big'); break;
     case 'delay': side(0, -32, 'DELAY ' + Math.round(delayMs(pr.time == null ? 5 : pr.time)) + 'ms', p.ref + ' · rep ' + (+(pr.repeats || 0)).toFixed(1) + ' · mix ' + (+(pr.mix || 0)).toFixed(1), 'knob'); break;
     case 'crusher': side(0, -32, 'CRUSH ' + knobText('crusher', 'bits', pr.bits) + ' ' + knobText('crusher', 'rate', pr.rate), p.ref + ' · mix ' + (+(pr.mix == null ? 10 : pr.mix)).toFixed(1), 'knob'); break;
-    case 'revreverb': side(0, -32, 'REVERSE ' + knobText('revreverb', 'time', pr.time), p.ref + ' · decay ' + (+(pr.decay == null ? 6 : pr.decay)).toFixed(1) + ' · mix ' + (+(pr.mix == null ? 6 : pr.mix)).toFixed(1), 'knob'); break;
+    case 'revreverb': side(0, -32, 'REVERSE ' + knobText('revreverb', 'time', pr.time), p.ref + ' · decay ' + (+(pr.decay == null ? 6 : pr.decay)).toFixed(1) + ' · level ' + (+(pr.mix == null ? 7 : pr.mix)).toFixed(1), 'knob'); break;
     case 'lfo': side(0, -30, 'LFO ' + knobText('lfo', 'rate', pr.rate), p.ref, 'knob'); break;
     case 'vcr': side(0, -22, (pr.rmin || '2.2k') + '–' + (pr.rmax || '47k'), p.ref + ' OTA'); break;
   }
@@ -631,7 +631,7 @@ function renderInspector() {
     h += '<div class="toggle"><span>State</span><button class="sw' + (pr.on ? ' on' : '') + '" id="iSw"></button></div>';
   }
   if (p.type === 'crusher') h += '<div class="desc">A digital lo-fi chip, modelled as one part: it holds each sample for a while (lower sample rate) and rounds it to fewer bits, then blends that with the dry signal. Knobs are in Knobs &amp; switches.</div>';
-  if (p.type === 'revreverb') h += '<div class="desc">A digital reverb chip, modelled as one part: it records the reverb of each chunk of playing and plays it back reversed, so it swells into the next notes. Knobs are in Knobs &amp; switches.</div>';
+  if (p.type === 'revreverb') h += '<div class="desc">A digital reverse-reverb chip, modelled as one part: a dense reverb is recorded and played back backwards in overlapping crossfaded windows, so each note swells up out of nothing. It outputs only the wet (reversed) signal; blend it with dry using a Wet/dry blend. Knobs are in Knobs &amp; switches.</div>';
   if (p.type === 'lfo') h += '<div class="desc">Low-frequency oscillator: a slow triangle wave from 0 to 5 V, used to sweep modulation effects like phasers. Rate is in Knobs &amp; switches.</div>';
   if (p.type === 'vcr') {
     h += '<div class="desc">A resistance set by the voltage on its control pin: 0 V gives the low value, 5 V the high value (sweeping smoothly in between). This is how OTA chips like the CA3094/LM13700 act in phasers.</div>';

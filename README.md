@@ -4,7 +4,7 @@ Design guitar effect pedals in your browser.
 
 **Try it:** https://rmg61.github.io/pedal-bench/
 
-- **Blocks mode** — drag effect blocks (boost, overdrive, distortion, fuzz, treble booster, tone, EQ, wah, filters, phaser, delay, bit crusher, reverse reverb, buffers, mixer…) onto the board and wire them together.
+- **Blocks mode** — drag effect blocks (boost, overdrive, distortion, fuzz, treble booster, tone, EQ, wah, filters, phaser, delay, bit crusher, reverse reverb, Hi-Z buffer, wet tone, wet mixer, wet/dry blend, mixer…) onto the board and wire them together.
 - **Schematic mode** — every block becomes its real circuit: resistors, capacitors, diodes, transistors, JFETs and op-amps you can edit part by part.
 - **Real circuit solver** — the circuit is solved sample by sample (modified nodal analysis with Newton–Raphson), so bias, clipping and component choices behave like the real thing.
 - **Hear it** — pick a note or chord (a modelled electric guitar with pickup and picking options) or load your own clean DI recording, then play the pedal and see input/output on the scope.

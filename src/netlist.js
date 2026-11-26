@@ -58,7 +58,7 @@ function fmtValue(v, unit) {
 
 function crushBits(k) { return Math.max(2, Math.round(16 - 1.4 * Math.max(0, Math.min(10, k)))); }
 function crushHold(k) { return Math.max(1, Math.round(Math.exp(Math.log(40) * Math.max(0, Math.min(10, k)) / 10))); }
-function revMs(t) { return 150 + 75 * Math.max(0, Math.min(10, t)); }
+function revMs(t) { return 200 + 100 * Math.max(0, Math.min(10, t)); }
 function lfoHz(t) { return 0.1 * Math.exp(Math.log(80) * Math.max(0, Math.min(10, t)) / 10); }
 function delayMs(t) { return 30 * Math.exp(Math.log(800 / 30) * Math.max(0, Math.min(10, t)) / 10); }
 function potTaper(p, taper) {
@@ -214,7 +214,8 @@ function buildNetlist(circuit, vcc) {
         break;
       }
       case 'revreverb': {
-        els.push({ t: 'DSP', kind: 'revrev', a: N(p, 0), o: N(p, 1), L: Math.round(revMs(pr.time == null ? 5 : pr.time) / 1000 * 44100), fb: 0.6 + 0.035 * (pr.decay == null ? 6 : pr.decay), mix: 1.6 * (pr.mix == null ? 6 : pr.mix) / 10 });
+        var dk = pr.decay == null ? 6 : pr.decay;
+        els.push({ t: 'DSP', kind: 'revrev', a: N(p, 0), o: N(p, 1), L: Math.round(revMs(pr.time == null ? 5 : pr.time) / 1000 * 44100), fb: 0.7 + 0.027 * dk, damp: 0.45 - 0.025 * dk, mix: 1.5 * (pr.mix == null ? 7 : pr.mix) / 10 });
         break;
       }
       case 'lfo': els.push({ t: 'LFO', o: N(p, 0), f: lfoHz(pr.rate == null ? 4 : pr.rate), lo: 0, hi: 5 }); break;

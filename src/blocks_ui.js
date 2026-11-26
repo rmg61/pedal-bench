@@ -9,6 +9,7 @@ function blkDef(b) { return BLOCKS[b.type] || { name: 'Schematic parts', cat: 'C
 function blkSize(b) {
   if (b.type === 'loose') return [BW, 70];
   if (b.type === 'mixer') return [270, 180];
+  if (b.type === 'wetmix') return [BW + 20, 140];
   var T = BLOCKS[b.type]; if (T && T.io) return [110, 60];
   return [BW, BH];
 }
@@ -421,6 +422,8 @@ function layoutSchematic() {
       x = Math.max(x, o.x + (b.x - ob.x));
       var yOverlap = b.y < ob.y + os[1] + 20 && b.y + s[1] + 20 > ob.y;
       if (yOverlap) x = Math.max(x, o.x + o.w + 110);
+      var feeds = circuit.wires.some(function (w) { return w.link && w.lf === ob.id && w.lt === b.id; });
+      if (feeds) x = Math.max(x, o.x + o.w + 110);
     });
     var port = b.ports.in || b.ports.inA || b.ports.out, py = port && pinPos(port) ? pinPos(port)[1] : (box[1] + box[3]) / 2;
     var ty = (b.y + s[1] / 2) * KY;
@@ -504,7 +507,7 @@ var BLOCK_PRESETS = {
   delaymix: { name: 'Blocks: Buffered overdrive + delay', blocks: [['input', 0, 160], ['inbuf', 160, 150], ['overdrive', 370, 150], ['delay', 580, 150], ['outamp', 790, 150], ['output', 1000, 160]], links: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5]] },
   parallel: { name: 'Blocks: Mixer (clean, fuzz, delay)', blocks: [['input', 0, 200], ['inbuf', 160, 190], ['fuzz', 380, 20], ['delay', 380, 360], ['mixer', 600, 170], ['output', 920, 230]], links: [[0, 1], [1, 2], [1, 3], [1, 4, 'inA'], [2, 4, 'inB'], [3, 4, 'inC'], [4, 5]] },
   phaser: { name: 'Blocks: Small Stone–style phaser', blocks: [['input', 0, 60], ['inbuf', 160, 50], ['phaser', 370, 50], ['volume', 580, 50], ['output', 790, 60]], links: [[0, 1], [1, 2], [2, 3], [3, 4]] },
-  reverse: { name: 'Blocks: Reverse reverb swell', blocks: [['input', 0, 60], ['inbuf', 160, 50], ['revreverb', 370, 50], ['outamp', 580, 50], ['output', 790, 60]], links: [[0, 1], [1, 2], [2, 3], [3, 4]] },
+  reverse: { name: 'Blocks: Reverse reverb (wet/dry)', blocks: [['input', 0, 190], ['hizbuf', 160, 180], ['revreverb', 380, 20], ['wettone', 590, 20], ['wetmix', 800, 0], ['wetdry', 1030, 180], ['output', 1240, 210]], links: [[0, 1], [1, 2], [2, 3], [3, 4, 'inA'], [4, 5, 'inA'], [1, 5, 'inB'], [5, 6]] },
   crush: { name: 'Blocks: Bit crusher fuzz', blocks: [['input', 0, 60], ['fuzz', 160, 50], ['crusher', 370, 50], ['lowpass', 580, 50], ['output', 790, 60]], links: [[0, 1], [1, 2], [2, 3], [3, 4]] },
   lead: { name: 'Blocks: Treble booster lead', blocks: [['input', 0, 60], ['treble', 170, 30], ['clipper', 380, 30], ['lowpass', 590, 30], ['output', 800, 60]], links: [[0, 1], [1, 2], [2, 3], [3, 4]] }
 };
