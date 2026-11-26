@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pedal Bench — guitar effect pedal designer</title>
+<style>
+:root{
+  --bg:#14161a; --panel:#1c1f25; --panel2:#23272f; --line:#323743; --text:#e9e5da; --dim:#9aa0ab; --faint:#6b717c;
+  --board:#0f2620; --boarddot:#1f4a3d; --sym:#efe8d4; --copper:#e39a4f; --sel:#62d3ff; --hl:#ffd166; --err:#ff6b6b; --warn:#ffb84d; --ok:#7ad69a;
+  --accent:#ff7a3d; --in:#8fb8ff; --out:#ff9a5c; --probe:#c39bff;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:13px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden}
+button,select,input{font:inherit;color:inherit}
+button{background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:5px 10px;cursor:pointer}
+button:hover{border-color:#4a5160;background:#2a2f38}
+button.primary{background:var(--accent);border-color:var(--accent);color:#1a1006;font-weight:600}
+button.primary:hover{filter:brightness(1.08)}
+button:disabled{opacity:.45;cursor:default}
+select,input[type=text]{background:#12141a;border:1px solid var(--line);border-radius:6px;padding:4px 8px}
+input[type=text]{font-family:var(--mono)}
+input[type=range]{accent-color:var(--accent);width:100%}
+#app{display:grid;height:100vh;grid-template-columns:minmax(0,1fr) 300px;grid-template-rows:50px minmax(0,1fr) auto auto}
+header{grid-column:1/3;display:flex;align-items:center;gap:8px;padding:0 12px;background:#101216;border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:9px;font-weight:800;letter-spacing:.14em;font-size:14px;margin-right:10px}
+.brand .led{width:10px;height:10px;border-radius:50%;background:#ff3b2f;box-shadow:0 0 8px #ff3b2f,0 0 2px #fff inset}
+.brand .sub{font-weight:500;letter-spacing:.02em;color:var(--dim);font-size:12px}
+header .sep{width:1px;height:24px;background:var(--line);margin:0 4px}
+header .grow{flex:1}
+header button,header label,.brand{white-space:nowrap}
+@media (max-width:1500px){.brand .sub{display:none}}
+#status{font-family:var(--mono);font-size:12px;color:var(--dim);display:flex;align-items:center;gap:8px;min-width:0;justify-content:flex-end;white-space:nowrap;overflow:hidden}
+#prog{width:90px;height:5px;background:#2a2e36;border-radius:3px;overflow:hidden;display:none}
+#prog i{display:block;height:100%;width:0;background:var(--accent)}
+/* blocks */
+.modesw{position:absolute;left:12px;top:10px;z-index:3;background:rgba(16,22,20,.92);box-shadow:0 2px 10px rgba(0,0,0,.4)}
+.modesw button{padding:7px 16px;font-weight:700;font-size:13px}
+#board{user-select:none;-webkit-user-select:none}
+.blk .blkbody{fill:#1a2a25;stroke:#5f7d72;stroke-width:1.6;cursor:move;filter:drop-shadow(0 3px 6px rgba(0,0,0,.35))}
+.blk.sel .blkbody{stroke:var(--sel);stroke-width:2.4}
+.btitle{font-size:13px;font-weight:700;fill:var(--text);pointer-events:none}
+.bsub{font-size:10.5px;fill:#9db8ad;pointer-events:none}
+.bbadge{font-size:9.5px;font-weight:800;letter-spacing:.08em;fill:#c39bff;pointer-events:none}
+.badge{font-size:10px;font-weight:800;letter-spacing:.06em;color:#1a1006;background:#c39bff;border-radius:4px;padding:1px 5px;vertical-align:2px}
+.bknob{fill:#2c3d37;stroke:#d9d2bf;stroke-width:2;cursor:ns-resize}
+.bknob:hover{stroke:var(--hl)}
+.bknobptr{stroke:var(--hl);stroke-width:2.6;stroke-linecap:round;pointer-events:none}
+.bklbl{font-family:var(--mono);font-size:10px;fill:#e5dfcd;pointer-events:none}
+.bkval{font-family:var(--mono);font-size:10px;fill:var(--hl);pointer-events:none}
+.bsw{fill:#3a3f49;cursor:pointer}.bsw.on{fill:var(--ok)}
+.bport{fill:#8fb8ff;stroke:#0f2620;stroke-width:2.5;pointer-events:none;transition:r .12s}
+.bporthit{fill:transparent;cursor:crosshair}
+.bporthit:hover+.bport{fill:var(--hl);r:11px}
+.bdel circle,.ldel circle{fill:#d9483b;stroke:#0f2620;stroke-width:2;cursor:pointer}
+.bdel path,.ldel path{stroke:#fff;stroke-width:2.2;stroke-linecap:round;pointer-events:none}
+.bdel,.ldel{opacity:0;pointer-events:none;transition:opacity .12s}
+.blk:hover .bdel,.blk.sel .bdel,.lgrp:hover .ldel,.lgrp.sel .ldel{opacity:1;pointer-events:auto}
+.lgrp:hover .blink{stroke:var(--hl)}
+#bin.trash{background:#3a1d1b;outline:2px dashed #d9483b;outline-offset:-4px}
+#bin.trash::after{content:"Drop here to delete";position:absolute;left:50%;transform:translateX(-50%);margin-top:20px;color:#ffb0b0;font-weight:700}
+.bport.out{fill:#ff9a5c}
+.bport.hot{fill:var(--hl)}
+.bport.dead{fill:#555;cursor:not-allowed}
+.blink{fill:none;stroke:var(--copper);stroke-width:3.2;stroke-linecap:round}
+.blink.sel{stroke:var(--sel)}
+.blink.probe{stroke:var(--probe)}
+.blink.dotted{stroke:#8a9a94;stroke-width:1.6;stroke-dasharray:3 5;pointer-events:none}
+#app.blocksMode #biasLbl{display:none}
+/* parts bin */
+#bin{position:relative;grid-row:3;grid-column:1;background:var(--panel);border-top:1px solid var(--line);overflow-x:auto;overflow-y:hidden;display:flex;align-items:stretch;gap:2px;padding:6px 8px;scrollbar-width:thin}
+.bgrp{display:flex;flex-direction:column;flex:none;padding-right:8px;margin-right:6px;border-right:1px solid var(--line)}
+.bgrp:last-child{border-right:0}
+.bgrp .items{display:flex;gap:2px}
+#bin h4{margin:0 4px 3px;font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--faint)}
+.bitem{display:flex;flex-direction:column;align-items:center;gap:2px;width:72px;padding:3px 2px;border-radius:7px;cursor:grab;user-select:none;border:1px solid transparent}
+.bitem:hover{background:var(--panel2);border-color:var(--line)}
+.bitem svg{width:44px;height:28px;flex:none;background:var(--board);border-radius:5px}
+.bitem .nm{font-size:11px;text-align:center;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:70px}
+.bitem .ds{display:none}
+/* board */
+#boardWrap{grid-row:2;grid-column:1;position:relative;overflow:hidden;background:var(--board)}
+#board{width:100%;height:100%;display:block;touch-action:none;cursor:default}
+#board.panning{cursor:grabbing}
+.sym{fill:none;stroke:var(--sym);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.symfill{fill:var(--sym);stroke:var(--sym);stroke-width:1.5;stroke-linejoin:round}
+.ledfill{fill:#ff5a4a;stroke:var(--sym);stroke-width:1.5;stroke-linejoin:round}
+.jackbody{fill:#2b3a35;stroke:var(--sym);stroke-width:2}
+.hit{fill:transparent;stroke:none;cursor:move}
+.part.sel .hit{fill:rgba(98,211,255,.08);stroke:var(--sel);stroke-width:1.2;stroke-dasharray:4 3}
+.part.sel .sym{stroke:#bfefff}
+.lbl{font-family:var(--mono);font-size:11px;fill:#cfc8b3;pointer-events:none}
+.lbl.ref{fill:#8fa79c;font-size:10px}
+.lbl.mark{font-size:14px;fill:var(--sym);font-weight:700}
+.lbl.big{font-size:12px;font-weight:700;fill:var(--sym);letter-spacing:.06em}
+.lbl.knob{fill:var(--hl);font-weight:600}
+.wire{fill:none;stroke:var(--copper);stroke-width:2.4;stroke-linejoin:round;stroke-linecap:round}
+.wire.hl{stroke:var(--hl)}
+.wire.sel{stroke:var(--sel);stroke-width:3}
+.wire.probe{stroke:var(--probe)}
+.wirehit{fill:none;stroke:transparent;stroke-width:12;cursor:pointer}
+.pin{fill:var(--board);stroke:#7fa395;stroke-width:1.4;cursor:crosshair}
+.pin.open{stroke:#e5a35a}
+.pin:hover,.pin.hot{fill:var(--hl);stroke:var(--hl)}
+.dot{fill:var(--copper);pointer-events:none}
+.dot.hl{fill:var(--hl)}
+.rubber{fill:none;stroke:var(--hl);stroke-width:2;stroke-dasharray:6 4;pointer-events:none}
+.biaslbl{font-family:var(--mono);font-size:10px;fill:#9fe3b9;pointer-events:none;paint-order:stroke;stroke:var(--board);stroke-width:3px}
+#hint{position:absolute;left:12px;bottom:10px;font-size:11.5px;color:#9db8ad;background:rgba(10,24,20,.82);padding:6px 9px;border-radius:7px;pointer-events:none;max-width:70%;transition:opacity .6s}
+#tip{position:absolute;pointer-events:none;background:#0b0d10;border:1px solid var(--line);border-radius:6px;padding:5px 8px;font-family:var(--mono);font-size:11.5px;display:none;white-space:nowrap;z-index:5}
+#zoomCtl{position:absolute;right:10px;top:10px;display:flex;gap:4px}
+#zoomCtl button{padding:3px 9px;background:rgba(20,30,26,.9)}
+#restoreBar{position:absolute;left:50%;top:10px;transform:translateX(-50%);background:#1d2a25;border:1px solid #2f4a40;border-radius:8px;padding:6px 8px 6px 12px;display:none;align-items:center;gap:8px;font-size:12px}
+/* scope */
+#scopeWrap{grid-row:4;grid-column:1;background:#0d0f12;border-top:1px solid var(--line);display:flex;flex-direction:column;min-width:0}
+#scope{height:150px}
+#app.noscope #scope{display:none}
+#scopeBar{display:flex;align-items:center;gap:10px;padding:6px 10px;border-bottom:1px solid #1d2027;font-size:12px;color:var(--dim)}
+#scopeBar b{color:var(--text);letter-spacing:.1em;font-size:11px}
+#scopeBar .pos{flex:1;display:flex;align-items:center;gap:8px}
+#scope{width:100%;display:block}
+.key{display:inline-flex;align-items:center;gap:5px}
+.key i{width:14px;height:3px;border-radius:2px;display:inline-block}
+/* side */
+#side{grid-row:2/5;grid-column:2;background:var(--panel);border-left:1px solid var(--line);overflow-y:auto;padding:10px 12px 30px}
+.card{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:10px}
+.card h3{margin:0 0 8px;font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--faint);font-weight:700;display:flex;justify-content:space-between;align-items:center}
+.row{display:flex;align-items:center;gap:8px;margin:6px 0}
+.row label{color:var(--dim);min-width:70px;font-size:12px}
+.row .val{font-family:var(--mono);font-size:12px;min-width:52px;text-align:right;color:var(--hl)}
+.seg{display:flex;border:1px solid var(--line);border-radius:7px;overflow:hidden}
+.seg button{border:0;border-radius:0;background:transparent;padding:4px 12px}
+.seg button.on{background:var(--accent);color:#1a1006;font-weight:600}
+.play{display:flex;gap:6px;margin-top:8px}
+.play button{flex:1;padding:8px 6px}
+.chk{display:flex;align-items:center;gap:6px;color:var(--dim);font-size:12px;cursor:pointer}
+.knob{margin:6px 0 10px}
+.knob .top{display:flex;justify-content:space-between;font-size:12px}
+.knob .top span:first-child{font-weight:600}
+.knob .top span:last-child{font-family:var(--mono);color:var(--hl)}
+.knob .sub{font-size:11px;color:var(--faint)}
+.toggle{display:flex;justify-content:space-between;align-items:center;margin:6px 0}
+.sw{width:38px;height:20px;border-radius:10px;background:#3a3f49;position:relative;cursor:pointer;border:0;padding:0}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:14px;height:14px;border-radius:50%;background:#ddd;transition:left .15s}
+.sw.on{background:var(--ok)}
+.sw.on::after{left:21px}
+.insp .title{font-weight:700;font-size:14px;margin-bottom:2px}
+.insp .desc{color:var(--faint);font-size:11.5px;margin-bottom:6px}
+.insp input[type=text],.insp select{flex:1;min-width:0}
+.insp .btns{display:flex;gap:6px;margin-top:10px;flex-wrap:wrap}
+.bias{font-family:var(--mono);font-size:11.5px;color:#9fe3b9;margin-top:6px;line-height:1.6}
+.msg{font-size:12px;margin:4px 0;padding-left:16px;position:relative}
+.msg::before{content:"";position:absolute;left:2px;top:6px;width:7px;height:7px;border-radius:50%}
+.msg.err{color:#ffb0b0}.msg.err::before{background:var(--err)}
+.msg.warn{color:#ffd8a0}.msg.warn::before{background:var(--warn)}
+.msg.info{color:var(--dim)}.msg.info::before{background:var(--ok)}
+.note{font-size:12px;color:var(--dim)}
+.bad{border-color:var(--err)!important}
+/* ghost */
+#ghost{position:fixed;pointer-events:none;z-index:50;opacity:.9;display:none}
+#ghost svg{width:92px;height:60px;background:rgba(15,38,32,.85);border:1px solid var(--sel);border-radius:8px}
+/* help */
+.modal .box{width:min(640px,92vw)}
+#docName{font-size:12.5px;color:var(--dim);max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-right:4px}
+#docName.dirty::after{content:" •";color:var(--accent)}
+.lib{max-height:320px;overflow-y:auto;margin:8px 0;border:1px solid var(--line);border-radius:8px}
+.lib .it{display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid var(--line)}
+.lib .it:last-child{border-bottom:0}
+.lib .it .nm{flex:1;min-width:0}
+.lib .it .nm b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lib .it .nm span{font-size:11.5px;color:var(--faint)}
+.lib .empty{padding:14px;color:var(--faint)}
+.lib .it button.del{color:#ffb0b0}
+.lib .it.cur{background:#232a26}
+details.more{margin-top:6px}details.more summary{cursor:pointer;color:var(--dim);font-size:12.5px}
+.msg.ok{color:#bdf0cd}.msg.ok::before{background:var(--ok)}
+#ioText{width:100%;height:120px;background:#0d0f12;border:1px solid var(--line);border-radius:8px;color:var(--text);font:12px/1.4 var(--mono);padding:8px;resize:vertical}
+.iobtns{display:flex;gap:6px;align-items:center;margin-top:10px;flex-wrap:wrap}.iobtns .grow{flex:1}
+#ioFile{font-size:12px;color:var(--dim);max-width:220px}
+#help,.modal{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center;z-index:60}
+#help .box,.modal .box{background:var(--panel);border:1px solid var(--line);border-radius:12px;max-width:620px;padding:18px 22px;line-height:1.55}
+#help h2,.modal h2{margin:0 0 8px;font-size:17px}
+#help kbd{font-family:var(--mono);background:#2a2e36;border:1px solid #3a3f49;border-radius:4px;padding:0 5px;font-size:11.5px}
+#help ul{padding-left:18px;margin:6px 0}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="brand"><span class="led"></span>PEDAL BENCH</div><span id="docName" title="Current design">Untitled design</span>
+    <span class="sep"></span>
+    <select id="exSel" title="Example circuits"></select>
+    <button id="exLoad">Load</button>
+    <span class="sep"></span>
+    <button id="undoBtn" title="Undo (Ctrl+Z)">↶ Undo</button>
+    <button id="redoBtn" title="Redo (Ctrl+Shift+Z)">↷ Redo</button>
+    <span class="sep"></span>
+    <button id="exportBtn" title="Save this design (Ctrl+S)">Save</button>
+    <button id="importBtn" title="Open one of your saved designs (Ctrl+O)">Open</button>
+    <span class="sep"></span>
+    <label class="chk" title="Supply voltage for every +V symbol and op-amp">Supply
+      <select id="supplySel"><option value="9">9 V</option><option value="12">12 V</option><option value="18">18 V</option></select></label>
+    <label class="chk" id="biasLbl" title="Show DC bias voltages on the schematic"><input type="checkbox" id="biasChk"> Bias volts</label>
+    <div class="grow"></div>
+    <div id="status"><div id="prog"><i></i></div><span id="statusTxt">Ready</span></div>
+    <button id="helpBtn">Help</button>
+  </header>
+
+  <aside id="bin"></aside>
+
+  <section id="boardWrap">
+    <svg id="board" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <pattern id="gridpat" width="20" height="20" patternUnits="userSpaceOnUse"><circle cx="0" cy="0" r="1.1" fill="var(--boarddot)"/></pattern>
+      </defs>
+      <rect id="bgRect" x="0" y="0" width="100%" height="100%" fill="transparent"/>
+      <g id="world">
+        <rect id="gridRect" x="-4000" y="-4000" width="8000" height="8000" fill="url(#gridpat)" pointer-events="none"/>
+        <g id="wiresG"></g>
+        <g id="partsG"></g>
+        <g id="dotsG"></g>
+        <g id="pinsG"></g>
+        <g id="labelsG"></g>
+        <g id="blocksG"></g>
+        <g id="tempG"></g>
+      </g>
+    </svg>
+    <div class="seg modesw" id="modeSw" title="Switch between building blocks and the real schematic"><button data-mode="blocks" class="on">▦ Blocks</button><button data-mode="schematic">⏚ Schematic</button></div>
+    <div id="zoomCtl"><button id="zIn" title="Zoom in">+</button><button id="zOut" title="Zoom out">−</button><button id="zFit" title="Fit circuit">Fit</button></div>
+    <div id="restoreBar"><span>Your last design was saved in this browser.</span><button id="restoreBtn">Restore it</button><button id="restoreX">✕</button></div>
+    <div id="hint">Drag parts up from the parts box below (scroll it sideways for more). Drag from a pin to another pin to wire them. Click a wire to probe it. <b>R</b> rotate · <b>F</b> flip · <b>Del</b> delete · <b>Space</b> play</div>
+    <div id="tip"></div>
+  </section>
+
+  <section id="scopeWrap">
+    <div id="scopeBar">
+      <b>SCOPE</b>
+      <span class="key"><i style="background:var(--in)"></i>Input</span>
+      <span class="key"><i style="background:var(--out)"></i>Output</span>
+      <span class="key" id="probeKey" style="display:none"><i style="background:var(--probe)"></i><span id="probeName">Probe</span> <button id="probeClear" style="padding:0 6px;font-size:11px">✕</button></span>
+      <span style="margin-left:8px">Window</span>
+      <select id="winSel"><option value="5">5 ms</option><option value="10">10 ms</option><option value="20" selected>20 ms</option><option value="50">50 ms</option><option value="100">100 ms</option><option value="0">Whole note</option></select>
+      <div class="pos"><span>at</span><input type="range" id="posSl" min="0" max="1975" value="250"><span id="posTxt" style="font-family:var(--mono);min-width:56px">250 ms</span></div>
+      <button id="scopeToggle" style="padding:2px 9px" title="Hide or show the scope to make the board bigger">Hide scope</button>
+    </div>
+    <canvas id="scope"></canvas>
+  </section>
+
+  <aside id="side">
+    <div class="card">
+      <h3>Play</h3>
+      <div class="row"><div class="seg" id="modeSeg"><button data-m="note" class="on">Note</button><button data-m="chord">Chord</button><button data-m="rec" title="Use your own clean guitar recording">My recording</button></div></div>
+      <div class="row synthOnly"><select id="noteSel" style="flex:1"></select></div>
+      <div class="row synthOnly"><label>Pickup</label><select id="pickupSel" style="flex:1"><option value="bridge-hb">Bridge humbucker</option><option value="neck-hb">Neck humbucker</option><option value="bridge-sc">Bridge single-coil</option><option value="neck-sc">Neck single-coil</option></select></div>
+      <div class="row synthOnly"><label>Picking</label><div class="seg" id="pickSeg"><button data-h="soft">Soft</button><button data-h="med" class="on">Medium</button><button data-h="hard">Hard</button></div></div>
+      <div class="recOnly" style="display:none">
+        <div class="row"><button id="recBtn" style="flex:1">Choose audio file…</button><input type="file" id="recFile" accept="audio/*,.wav,.mp3,.m4a,.aiff,.flac,.ogg" style="display:none"></div>
+        <div class="note" id="recInfo">Load a clean, dry (DI) guitar recording, plugged straight into an interface with no amp or effects. Up to 4 seconds are used.</div>
+      </div>
+      <div class="row"><label id="levelLbl">Pick strength</label><input type="range" id="levelSl" min="0.05" max="1" step="0.01" value="0.2"><span class="val" id="levelTxt">0.20 V</span></div>
+      <div class="play"><button class="primary" id="playFx">▶ Play pedal</button><button id="playClean">▶ Clean guitar</button></div>
+      <div class="row" style="margin-top:10px"><label>Volume</label><input type="range" id="volSl" min="0" max="1" step="0.01" value="0.6"></div>
+      <div class="row" style="flex-wrap:wrap;gap:12px">
+        <label class="chk" title="Filters the sound like a guitar speaker so distortion isn't harsh"><input type="checkbox" id="cabChk" checked> Speaker sound</label>
+        <label class="chk" title="Plays pedal and clean guitar at the same loudness so you hear tone, not level"><input type="checkbox" id="matchChk" checked> Match loudness</label>
+      </div>
+    </div>
+    <div class="card" id="knobCard"><h3>Knobs &amp; switches</h3><div id="knobs"></div></div>
+    <div class="card insp" id="inspCard"><h3>Selected</h3><div id="insp"></div></div>
+    <div class="card"><h3>Circuit check</h3><div id="msgs"></div></div>
+  </aside>
+</div>
+<div id="ghost"></div>
+<div id="saveDlg" class="modal"><div class="box">
+  <h2>Save design</h2>
+  <div class="row"><label for="saveName">Name</label><input type="text" id="saveName" maxlength="80" placeholder="My overdrive" style="flex:1;font-family:inherit"></div>
+  <p class="note" id="saveWhere"></p>
+  <div id="saveMsg" class="msg" style="display:none"></div>
+  <div class="iobtns"><button class="primary" id="saveGo">Save</button><button id="saveAsNew" style="display:none">Save as new</button><span class="grow"></span>
+    <button id="saveDown" style="display:none" title="Save a .json file to your computer">Download file</button><button id="saveCopy" title="Copy the design as text">Copy as text</button><button id="saveClose">Close</button></div>
+</div></div>
+<div id="openDlg" class="modal"><div class="box">
+  <h2>Open design</h2>
+  <p class="note" id="openWhere"></p>
+  <div id="libList" class="lib"></div>
+  <details class="more"><summary>Open from a file or pasted text</summary>
+    <div class="iobtns"><input type="file" id="ioFile" accept=".json,application/json"></div>
+    <textarea id="ioText" spellcheck="false" placeholder="…or paste a design here"></textarea>
+    <div class="iobtns"><span class="grow"></span><button class="primary" id="ioLoad">Open pasted design</button></div>
+  </details>
+  <div id="ioErr" class="msg err" style="display:none"></div>
+  <div class="iobtns"><span class="grow"></span><button id="openClose">Close</button></div>
+</div></div>
+<div id="help"><div class="box">
+  <h2>How Pedal Bench works</h2>
+  <ul>
+    <li><b>Blocks mode</b> (opens first): drag effect blocks up from the box below and connect a block’s orange output dot to another block’s blue input dot. One output can feed several blocks; the Clean blend block mixes two paths back together. Drag knobs on the blocks up or down. Double-click a block, or switch to <b>Schematic</b>, to see the real circuit behind it.</li>
+    <li><b>Schematic mode:</b> every block becomes its actual components. If you change a block’s circuit there, it comes back to Blocks mode marked <b>Edited</b> with your changes kept; parts you add yourself show up as a “Schematic parts” block.</li>
+    <li><b>Build:</b> drag parts from the parts box along the bottom onto the board. Drag from one pin to another to run a wire (or click a pin, then click another). Pins that sit on the same spot are connected too.</li>
+    <li><b>Edit:</b> click a part to change its value or model on the right. <kbd>R</kbd> rotates, <kbd>F</kbd> flips, <kbd>Del</kbd> deletes, <kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes. Double-click a wire to swap which way it bends; double-click a switch to flip it.</li>
+    <li><b>Power:</b> every <b>+V</b> symbol is the supply (9 V by default) and op-amps are powered from it automatically. Ground symbols are all one ground.</li>
+    <li><b>Hear it:</b> pick a note or chord and press <b>Play pedal</b> (or <kbd>Space</kbd>). The circuit is solved sample by sample like a SPICE simulator: real diode, transistor, JFET and op-amp behaviour, including bias and clipping.</li>
+    <li><b>Look inside:</b> click any wire to show its voltage as the purple probe trace on the scope. Hover a pin to see its DC bias voltage.</li>
+  </ul>
+  <p class="note">Models are simplified (no noise, no temperature drift, ideal battery), so treat results as a close sketch of the real pedal, not a guarantee.</p>
+  <div style="text-align:right"><button class="primary" id="helpClose">Got it</button></div>
+</div></div>
+
+<script type="text/plain" id="simsrc">
+/*SIM*/
+</script>
+<script>
+/*NETLIST*/
+/*EXAMPLES*/
+/*GUITAR*/
+/*BLOCKSDATA*/
+/*MAIN*/
+</script>
+</body>
+</html>

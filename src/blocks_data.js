@@ -1,0 +1,341 @@
+// ===== Building blocks: sub-circuit templates + instantiation =====
+// part: [type, ref, x, y, rot, flip, props]   wire: [ 'REF.pin', 'REF.pin', vfirst? ]
+var BLK_K = 2.5; // block-view unit -> schematic px
+function vrefParts(ox, oy) {
+  return {
+    parts: [
+      ['vcc', 'VV', ox + 80, oy - 20, 0, 0, {}],
+      ['resistor', 'VA', ox + 40, oy, 0, 0, { value: '10k' }],
+      ['resistor', 'VB', ox, oy + 40, 1, 0, { value: '10k' }],
+      ['gnd', 'VG1', ox, oy + 100, 0, 0, {}],
+      ['ecap', 'VC', ox - 60, oy + 40, 1, 0, { value: '47u' }],
+      ['gnd', 'VG2', ox - 60, oy + 100, 0, 0, {}]
+    ],
+    wires: [['VC.0', 'VA.0']]
+  };
+}
+function withVref(t, ox, oy) { var v = vrefParts(ox, oy); t.parts = t.parts.concat(v.parts); t.wires = t.wires.concat(v.wires); return t; }
+
+var BLOCKS = {
+  input: { name: 'Input jack', cat: 'I/O', desc: 'Where the guitar plugs in.', io: true,
+    parts: [['injack', 'J', 40, 100, 0, 0, {}]], wires: [], ports: { out: 'J.0' } },
+  output: { name: 'Output jack', cat: 'I/O', desc: 'Goes to the amp. This is what you hear.', io: true,
+    parts: [['outjack', 'J', 60, 100, 0, 0, {}]], wires: [], ports: { in: 'J.0' } },
+
+  boost: { name: 'Clean boost', cat: 'Gain & clipping', desc: 'One transistor, about +20 dB. Clean until pushed hard.',
+    parts: [
+      ['cap', 'C1', 40, 140, 0, 0, { value: '100n' }], ['npn', 'Q1', 120, 140, 0, 0, { model: '2N5088' }],
+      ['resistor', 'R1', 80, 60, 1, 0, { value: '430k' }], ['resistor', 'R3', 140, 60, 1, 0, { value: '10k' }], ['vcc', 'V1', 140, 0, 0, 0, {}],
+      ['resistor', 'R2', 80, 220, 1, 0, { value: '43k' }], ['gnd', 'G1', 80, 280, 0, 0, {}],
+      ['resistor', 'R4', 140, 220, 1, 0, { value: '390' }], ['gnd', 'G2', 140, 280, 0, 0, {}],
+      ['cap', 'C2', 220, 100, 0, 0, { value: '100n' }],
+      ['pot', 'VR1', 300, 140, 3, 0, { value: '100k', taper: 'A', pos: 6, name: 'Level' }], ['gnd', 'G3', 300, 200, 0, 0, {}]
+    ],
+    wires: [['R1.1', 'Q1.0'], ['R1.0', 'R3.0'], ['Q1.0', 'R2.0'], ['Q1.1', 'C2.0'], ['C2.1', 'VR1.2']],
+    ports: { in: 'C1.0', out: 'VR1.1' }, knobs: [['VR1', 'Level']] },
+
+  overdrive: withVref({ name: 'Overdrive', cat: 'Gain & clipping', desc: 'Op-amp with diodes in the feedback loop: smooth, amp-like soft clipping.',
+    parts: [
+      ['cap', 'C1', 40, 180, 0, 1, { value: '47n' }], ['opamp', 'U1', 160, 160, 0, 1, { model: 'JRC4558' }],
+      ['resistor', 'R1', 80, 240, 1, 0, { value: '1M' }], ['resistor', 'R5', 120, 100, 1, 0, { value: '51k' }],
+      ['pot', 'VR1', 160, 60, 0, 0, { value: '500k', taper: 'A', pos: 5, name: 'Drive' }],
+      ['diode', 'D1', 160, 20, 0, 0, { model: '1N4148' }], ['diode', 'D2', 160, -40, 2, 1, { model: '1N4148' }],
+      ['resistor', 'Rg', 80, 140, 0, 0, { value: '4.7k' }], ['cap', 'Cg', 0, 100, 1, 0, { value: '47n' }], ['gnd', 'Gg', 0, 40, 2, 0, {}],
+      ['ecap', 'C2', 240, 160, 0, 0, { value: '1u' }], ['resistor', 'Rp', 320, 200, 1, 0, { value: '100k' }], ['gnd', 'Gp', 320, 260, 0, 0, {}]
+    ],
+    wires: [['C1.1', 'U1.0'], ['C1.1', 'R1.0'], ['Cg.1', 'Rg.0'], ['R1.1', 'VA.0'], ['VR1.1', 'VR1.2'], ['VR1.2', 'U1.2'], ['D1.0', 'VR1.0'], ['D1.1', 'VR1.2'], ['D2.1', 'D1.0'], ['D2.0', 'D1.1'], ['C2.1', 'Rp.0']],
+    ports: { in: 'C1.0', out: 'Rp.0' }, knobs: [['VR1', 'Drive']], diodes: ['D1', 'D2'] }, 80, 320),
+
+  distortion: withVref({ name: 'Distortion', cat: 'Gain & clipping', desc: 'High-gain op-amp stage, then diodes to ground: hard, buzzy clipping.',
+    parts: [
+      ['cap', 'C1', 40, 180, 0, 1, { value: '22n' }], ['opamp', 'U1', 160, 160, 0, 1, { model: 'TL072' }],
+      ['resistor', 'R1', 80, 240, 1, 0, { value: '1M' }], ['resistor', 'R5', 120, 100, 1, 0, { value: '1k' }],
+      ['pot', 'VR1', 160, 60, 0, 0, { value: '500k', taper: 'A', pos: 6, name: 'Drive' }],
+      ['cap', 'Cf', 160, 10, 0, 0, { value: '100p' }],
+      ['resistor', 'Rg', 80, 140, 0, 0, { value: '4.7k' }], ['ecap', 'Cg', 0, 100, 3, 0, { value: '2.2u' }], ['gnd', 'Gg', 0, 40, 2, 0, {}],
+      ['ecap', 'C2', 240, 160, 0, 0, { value: '1u' }], ['resistor', 'R6', 320, 160, 0, 0, { value: '10k' }],
+      ['diode', 'D3', 360, 200, 1, 0, { model: '1N4148' }], ['diode', 'D4', 440, 200, 3, 1, { model: '1N4148' }], ['gnd', 'Gd', 360, 260, 0, 0, {}]
+    ],
+    wires: [['C1.1', 'U1.0'], ['C1.1', 'R1.0'], ['Cg.0', 'Rg.0'], ['R1.1', 'VA.0'], ['VR1.1', 'VR1.2'], ['VR1.2', 'U1.2'], ['Cf.0', 'VR1.0'], ['Cf.1', 'VR1.2'], ['R6.1', 'D4.1'], ['D3.1', 'D4.0']],
+    ports: { in: 'C1.0', out: 'D4.1' }, knobs: [['VR1', 'Drive']], diodes: ['D3', 'D4'] }, 80, 320),
+
+  fuzz: { name: 'Fuzz', cat: 'Gain & clipping', desc: 'Two-transistor fuzz with feedback: thick, sputtery square-ish wave.',
+    parts: [
+      ['ecap', 'C1', 160, 300, 2, 0, { value: '2.2u' }], ['npn', 'Q1', 240, 300, 0, 0, { model: 'BC109', hfe: '110' }], ['gnd', 'G1', 260, 360, 0, 0, {}],
+      ['resistor', 'R1', 260, 200, 1, 0, { value: '33k' }], ['vcc', 'V1', 260, 140, 0, 0, {}],
+      ['npn', 'Q2', 340, 260, 0, 0, { model: 'BC109', hfe: '200' }], ['resistor', 'R3', 360, 180, 1, 0, { value: '470' }],
+      ['resistor', 'R2', 360, 100, 1, 0, { value: '4.7k' }], ['vcc', 'V2', 360, 40, 0, 0, {}],
+      ['cap', 'C2', 440, 220, 0, 0, { value: '10n' }],
+      ['pot', 'VR2', 520, 260, 3, 0, { value: '500k', taper: 'A', pos: 5, name: 'Level' }], ['gnd', 'G2', 520, 320, 0, 0, {}],
+      ['pot', 'VR1', 360, 380, 1, 1, { value: '1k', taper: 'B', pos: 8, name: 'Fuzz' }], ['gnd', 'G3', 360, 440, 0, 0, {}],
+      ['ecap', 'C3', 400, 420, 1, 0, { value: '22u' }], ['gnd', 'G4', 400, 480, 0, 0, {}],
+      ['resistor', 'R4', 240, 440, 0, 0, { value: '100k' }]
+    ],
+    wires: [['R1.1', 'Q1.1'], ['Q1.1', 'Q2.0'], ['Q2.1', 'C2.0'], ['C2.1', 'VR2.2'], ['Q2.2', 'VR1.0'], ['R4.0', 'Q1.0'], ['R4.1', 'VR1.0', true]],
+    ports: { in: 'C1.1', out: 'VR2.1' }, knobs: [['VR1', 'Fuzz'], ['VR2', 'Level']] },
+
+  treble: { name: 'Treble booster', cat: 'Gain & clipping', desc: 'Tiny input capacitor so only the highs get boosted: cutting, bright lead tone.',
+    parts: [
+      ['cap', 'C1', 40, 140, 0, 0, { value: '4.7n' }], ['npn', 'Q1', 120, 140, 0, 0, { model: '2N3904' }],
+      ['resistor', 'R1', 80, 60, 1, 0, { value: '470k' }], ['resistor', 'R3', 140, 60, 1, 0, { value: '10k' }], ['vcc', 'V1', 140, 0, 0, 0, {}],
+      ['resistor', 'R2', 80, 220, 1, 0, { value: '68k' }], ['gnd', 'G1', 80, 280, 0, 0, {}],
+      ['resistor', 'R4', 140, 220, 1, 0, { value: '3.9k' }], ['gnd', 'G2', 140, 280, 0, 0, {}],
+      ['ecap', 'Ce', 200, 220, 1, 0, { value: '47u' }], ['gnd', 'G4', 200, 280, 0, 0, {}],
+      ['cap', 'C2', 240, 100, 0, 0, { value: '10n' }],
+      ['pot', 'VR1', 320, 140, 3, 0, { value: '100k', taper: 'A', pos: 6, name: 'Level' }], ['gnd', 'G3', 320, 200, 0, 0, {}]
+    ],
+    wires: [['R1.1', 'Q1.0'], ['R1.0', 'R3.0'], ['Q1.0', 'R2.0'], ['Q1.2', 'Ce.0'], ['Q1.1', 'C2.0'], ['C2.1', 'VR1.2']],
+    ports: { in: 'C1.0', out: 'VR1.1' }, knobs: [['VR1', 'Level']] },
+
+  tone: { name: 'Tone (mid scoop)', cat: 'Tone shaping', desc: 'Big-Muff-style passive tone: blends a bass path and a treble path, scooping the mids.',
+    parts: [
+      ['resistor', 'R1', 80, 40, 0, 0, { value: '22k' }], ['cap', 'C1', 120, 0, 1, 0, { value: '10n' }], ['gnd', 'G1', 120, -60, 2, 0, {}],
+      ['cap', 'C3', 80, 160, 0, 0, { value: '3.9n' }], ['resistor', 'R3', 120, 200, 1, 0, { value: '22k' }], ['gnd', 'G2', 120, 260, 0, 0, {}],
+      ['pot', 'VR1', 200, 100, 1, 1, { value: '100k', taper: 'B', pos: 5, name: 'Tone' }]
+    ],
+    wires: [['R1.0', 'C3.0'], ['R1.1', 'VR1.0'], ['C3.1', 'VR1.2']],
+    ports: { in: 'R1.0', out: 'VR1.1' }, knobs: [['VR1', 'Tone']] },
+
+  eq: { name: 'Bass & treble', cat: 'Tone shaping', desc: 'Two passive controls: Bass sets how much low end passes, Treble how much top end.',
+    parts: [
+      ['cap', 'C1', 40, 100, 0, 0, { value: '22n' }],
+      ['pot', 'VR1', 80, 140, 1, 1, { value: '100k', taper: 'B', pos: 6, name: 'Bass' }],
+      ['resistor', 'R0', 80, 220, 1, 0, { value: '2.2k' }], ['gnd', 'G1', 80, 280, 0, 0, {}],
+      ['pot', 'VR2', 200, 100, 0, 0, { value: '100k', taper: 'C', pos: 7, name: 'Treble' }],
+      ['resistor', 'R1', 280, 100, 0, 0, { value: '1k' }], ['cap', 'C3', 320, 140, 1, 0, { value: '4.7n' }], ['gnd', 'G2', 320, 200, 0, 0, {}]
+    ],
+    wires: [['VR1.1', 'VR1.2', true], ['C1.1', 'VR2.0'], ['VR2.1', 'VR2.0']],
+    ports: { in: 'C1.0', out: 'R1.1' }, knobs: [['VR1', 'Bass'], ['VR2', 'Treble']] },
+
+  wah: withVref({ name: 'Wah (fixed)', cat: 'Filters & wah', desc: 'Resonant band-pass filter, like a wah pedal parked at one spot. Position sweeps it.',
+    parts: [
+      ['cap', 'Cin', 40, 160, 0, 0, { value: '100n' }], ['resistor', 'R1', 120, 160, 0, 0, { value: '68k' }],
+      ['cap', 'C1', 200, 160, 0, 0, { value: '10n' }], ['opamp', 'U1', 280, 180, 0, 1, { model: 'TL072' }],
+      ['resistor', 'R3', 280, 100, 0, 0, { value: '150k' }], ['cap', 'C2', 240, 40, 0, 0, { value: '10n' }],
+      ['resistor', 'R2', 160, 200, 1, 0, { value: '390' }],
+      ['pot', 'VR1', 120, 240, 0, 0, { value: '10k', taper: 'C', pos: 5, name: 'Position' }], ['gnd', 'G1', 120, 300, 0, 0, {}],
+      ['ecap', 'Cout', 360, 180, 0, 0, { value: '1u' }]
+    ],
+    wires: [['R3.0', 'U1.1'], ['R3.1', 'U1.2'], ['C2.0', 'R1.1'], ['C2.1', 'R3.1'], ['U1.0', 'VA.0'], ['VR1.0', 'VR1.1', true]],
+    ports: { in: 'Cin.0', out: 'Cout.1' }, knobs: [['VR1', 'Position']] }, 240, 280),
+
+  lowpass: { name: 'Treble cut', cat: 'Filters & wah', desc: 'Low-pass filter. Turn Cutoff down to darken the sound.',
+    parts: [
+      ['pot', 'VR1', 40, 100, 0, 0, { value: '100k', taper: 'C', pos: 7, name: 'Cutoff' }],
+      ['resistor', 'R1', 120, 100, 0, 0, { value: '1k' }], ['cap', 'C1', 160, 140, 1, 0, { value: '10n' }], ['gnd', 'G1', 160, 200, 0, 0, {}]
+    ],
+    wires: [['VR1.1', 'VR1.0']],
+    ports: { in: 'VR1.0', out: 'R1.1' }, knobs: [['VR1', 'Cutoff']] },
+
+  highpass: { name: 'Bass cut', cat: 'Filters & wah', desc: 'High-pass filter. Turn it up to thin out the low end (tightens fuzz and distortion).',
+    parts: [
+      ['cap', 'C1', 40, 100, 0, 0, { value: '22n' }],
+      ['pot', 'VR1', 80, 140, 1, 1, { value: '100k', taper: 'B', pos: 3, name: 'Bass cut' }],
+      ['resistor', 'R0', 80, 220, 1, 0, { value: '1k' }], ['gnd', 'G1', 80, 280, 0, 0, {}]
+    ],
+    wires: [['VR1.1', 'VR1.0', true]],
+    ports: { in: 'C1.0', out: 'VR1.1' }, knobs: [['VR1', 'Bass cut']] },
+
+  volume: { name: 'Volume', cat: 'Utility', desc: 'A volume knob (pot as a voltage divider).',
+    parts: [['pot', 'VR1', 40, 140, 3, 0, { value: '100k', taper: 'A', pos: 7, name: 'Level' }], ['gnd', 'G1', 40, 200, 0, 0, {}]],
+    wires: [], ports: { in: 'VR1.2', out: 'VR1.1' }, knobs: [['VR1', 'Level']] },
+
+  buffer: withVref({ name: 'Buffer', cat: 'Utility', desc: 'Op-amp follower: high input impedance, low output impedance. Stops blocks loading each other.',
+    parts: [
+      ['cap', 'Cin', 40, 160, 0, 0, { value: '100n' }], ['opamp', 'U1', 160, 140, 0, 1, { model: 'TL072' }],
+      ['resistor', 'Rf', 160, 80, 0, 0, { value: '1k' }], ['resistor', 'R1', 80, 220, 1, 0, { value: '1M' }],
+      ['ecap', 'Cout', 240, 140, 0, 0, { value: '1u' }]
+    ],
+    wires: [['Cin.1', 'U1.0'], ['Cin.1', 'R1.0'], ['U1.1', 'Rf.0'], ['Rf.1', 'U1.2']],
+    ports: { in: 'Cin.0', out: 'Cout.1' } }, 80, 260),
+
+  inbuf: withVref({ name: 'Input buffer', cat: 'Utility', desc: 'JFET source follower: 1 MΩ input so the guitar’s tone isn’t loaded down, low-impedance output to drive the rest.',
+    parts: [
+      ['cap', 'Cin', 40, 160, 0, 0, { value: '100n' }], ['resistor', 'R1', 80, 220, 1, 0, { value: '1M' }],
+      ['jfet', 'J1', 120, 160, 0, 0, { model: '2N5457' }], ['vcc', 'V1', 140, 100, 0, 0, {}],
+      ['resistor', 'Rs', 200, 240, 1, 0, { value: '10k' }], ['gnd', 'G1', 200, 300, 0, 0, {}],
+      ['ecap', 'Cout', 240, 200, 0, 0, { value: '1u' }]
+    ],
+    wires: [['Cin.1', 'R1.0'], ['R1.1', 'VA.0'], ['J1.2', 'Rs.0']],
+    ports: { in: 'Cin.0', out: 'Cout.1' } }, 80, 300),
+
+  outamp: withVref({ name: 'Output amplifier', cat: 'Utility', desc: 'Op-amp gain stage (×1 to ×11) with a low-impedance output to drive the amp and cable.',
+    parts: [
+      ['cap', 'Cin', 40, 180, 0, 1, { value: '100n' }], ['opamp', 'U1', 160, 160, 0, 1, { model: 'TL072' }],
+      ['resistor', 'R1', 80, 240, 1, 0, { value: '1M' }], ['resistor', 'R5', 120, 100, 1, 0, { value: '1k' }],
+      ['pot', 'VR1', 160, 60, 0, 0, { value: '100k', taper: 'A', pos: 5, name: 'Gain' }],
+      ['resistor', 'Rg', 80, 140, 0, 0, { value: '10k' }], ['ecap', 'Cg', 0, 100, 3, 0, { value: '10u' }], ['gnd', 'Gg', 0, 40, 2, 0, {}],
+      ['ecap', 'Cout', 240, 160, 0, 0, { value: '10u' }], ['resistor', 'Ro', 320, 160, 0, 0, { value: '100' }]
+    ],
+    wires: [['Cin.1', 'U1.0'], ['Cin.1', 'R1.0'], ['R1.1', 'VA.0'], ['Cg.0', 'Rg.0'], ['VR1.1', 'VR1.2'], ['VR1.2', 'U1.2']],
+    ports: { in: 'Cin.0', out: 'Ro.1' }, knobs: [['VR1', 'Gain']] }, 80, 320),
+
+  mixer: withVref({ name: 'Mixer', cat: 'Utility', desc: 'Five-input active summing mixer (op-amp summing amp). Each input has its own level knob; at full level every input passes at unity gain. Output is phase-inverted, like most mixers.',
+    parts: [
+      ['pot', 'VRA', 60, 100, 2, 0, { value: '100k', taper: 'A', pos: 8, name: 'Level A' }], ['gnd', 'GA', 120, 120, 0, 0, {}], ['cap', 'CA', 140, 60, 0, 0, { value: '220n' }], ['resistor', 'RA', 220, 60, 0, 0, { value: '100k' }],
+      ['pot', 'VRB', 60, 220, 2, 0, { value: '100k', taper: 'A', pos: 8, name: 'Level B' }], ['gnd', 'GB', 120, 240, 0, 0, {}], ['cap', 'CB', 140, 180, 0, 0, { value: '220n' }], ['resistor', 'RB', 220, 180, 0, 0, { value: '100k' }],
+      ['pot', 'VRC', 60, 340, 2, 0, { value: '100k', taper: 'A', pos: 8, name: 'Level C' }], ['gnd', 'GC', 120, 360, 0, 0, {}], ['cap', 'CC', 140, 300, 0, 0, { value: '220n' }], ['resistor', 'RC', 220, 300, 0, 0, { value: '100k' }],
+      ['pot', 'VRD', 60, 460, 2, 0, { value: '100k', taper: 'A', pos: 8, name: 'Level D' }], ['gnd', 'GD', 120, 480, 0, 0, {}], ['cap', 'CD', 140, 420, 0, 0, { value: '220n' }], ['resistor', 'RD', 220, 420, 0, 0, { value: '100k' }],
+      ['pot', 'VRE', 60, 580, 2, 0, { value: '100k', taper: 'A', pos: 8, name: 'Level E' }], ['gnd', 'GE', 120, 600, 0, 0, {}], ['cap', 'CE', 140, 540, 0, 0, { value: '220n' }], ['resistor', 'RE', 220, 540, 0, 0, { value: '100k' }],
+      ['opamp', 'U1', 340, 320, 0, 1, { model: 'TL072' }], ['resistor', 'Rf', 340, 240, 0, 0, { value: '100k' }],
+      ['ecap', 'Cout', 420, 320, 0, 0, { value: '1u' }]
+    ],
+    wires: [['VRA.1', 'CA.0'], ['VRA.0', 'GA.0'], ['VRB.1', 'CB.0'], ['VRB.0', 'GB.0'], ['VRC.1', 'CC.0'], ['VRC.0', 'GC.0'], ['VRD.1', 'CD.0'], ['VRD.0', 'GD.0'], ['VRE.1', 'CE.0'], ['VRE.0', 'GE.0'], ['RA.1', 'RB.1'], ['RB.1', 'RC.1'], ['RC.1', 'RD.1'], ['RD.1', 'RE.1'], ['RC.1', 'U1.1'], ['Rf.0', 'U1.1'], ['Rf.1', 'U1.2'], ['U1.0', 'VC.0'], ['VC.0', 'VA.0']],
+    ports: { inA: 'VRA.2', inB: 'VRB.2', inC: 'VRC.2', inD: 'VRD.2', inE: 'VRE.2', out: 'Cout.1' }, portLabels: { inA: 'A', inB: 'B', inC: 'C', inD: 'D', inE: 'E' },
+    knobs: [['VRA', 'A'], ['VRB', 'B'], ['VRC', 'C'], ['VRD', 'D'], ['VRE', 'E']] }, 360, 420),
+
+  delay: { name: 'Delay', cat: 'Delay & digital', desc: 'Echo using a delay chip (modelled as a chip, like a PT2399 module): Time 30–800 ms, Repeats sets feedback, Mix sets echo level. Repeats get darker like an analog delay.',
+    parts: [
+      ['cap', 'Cin', 40, 100, 0, 0, { value: '100n' }], ['resistor', 'R1', 80, 140, 1, 0, { value: '1M' }], ['gnd', 'G1', 80, 200, 0, 0, {}],
+      ['delay', 'DL', 120, 100, 0, 0, { time: 6, repeats: 4, mix: 5, name: 'Delay' }]
+    ],
+    wires: [],
+    ports: { in: 'Cin.0', out: 'DL.1' }, knobs: [['DL', 'Time', 'time'], ['DL', 'Repeats', 'repeats'], ['DL', 'Mix', 'mix']] },
+
+  phaser: withVref({ name: 'Phaser', cat: 'Modulation', desc: 'Four-stage phaser in the spirit of the EHX Small Stone: four all-pass stages whose resistance is swept by an LFO (the Small Stone does this with OTA chips, modelled here as voltage-controlled resistors). Color adds feedback for a more vocal, resonant swoosh.',
+    parts: [
+      ['cap', 'Cin', 40, 200, 0, 0, { 'value': '100n' }],
+      ['resistor', 'Rin', 120, 200, 0, 0, { 'value': '100k' }],
+      ['opamp', 'U0', 200, 220, 0, 1, { 'model': 'TL072' }],
+      ['resistor', 'Rf0', 200, 140, 0, 0, { 'value': '100k' }],
+      ['resistor', 'R11', 320, 200, 0, 0, { 'value': '10k' }],
+      ['opamp', 'U1', 400, 220, 0, 1, { 'model': 'TL072' }],
+      ['resistor', 'Rf1', 400, 140, 0, 0, { 'value': '10k' }],
+      ['vcr', 'Q1', 320, 240, 0, 0, { 'rmin': '2.2k', 'rmax': '47k' }],
+      ['cap', 'C1', 360, 280, 1, 0, { 'value': '22n' }],
+      ['gnd', 'G1', 360, 340, 0, 0, {}],
+      ['resistor', 'R12', 520, 200, 0, 0, { 'value': '10k' }],
+      ['opamp', 'U2', 600, 220, 0, 1, { 'model': 'TL072' }],
+      ['resistor', 'Rf2', 600, 140, 0, 0, { 'value': '10k' }],
+      ['vcr', 'Q2', 520, 240, 0, 0, { 'rmin': '2.2k', 'rmax': '47k' }],
+      ['cap', 'C2', 560, 280, 1, 0, { 'value': '22n' }],
+      ['gnd', 'G2', 560, 340, 0, 0, {}],
+      ['resistor', 'R13', 720, 200, 0, 0, { 'value': '10k' }],
+      ['opamp', 'U3', 800, 220, 0, 1, { 'model': 'TL072' }],
+      ['resistor', 'Rf3', 800, 140, 0, 0, { 'value': '10k' }],
+      ['vcr', 'Q3', 720, 240, 0, 0, { 'rmin': '2.2k', 'rmax': '47k' }],
+      ['cap', 'C3', 760, 280, 1, 0, { 'value': '22n' }],
+      ['gnd', 'G3', 760, 340, 0, 0, {}],
+      ['resistor', 'R14', 920, 200, 0, 0, { 'value': '10k' }],
+      ['opamp', 'U4', 1000, 220, 0, 1, { 'model': 'TL072' }],
+      ['resistor', 'Rf4', 1000, 140, 0, 0, { 'value': '10k' }],
+      ['vcr', 'Q4', 920, 240, 0, 0, { 'rmin': '2.2k', 'rmax': '47k' }],
+      ['cap', 'C4', 960, 280, 1, 0, { 'value': '22n' }],
+      ['gnd', 'G4', 960, 340, 0, 0, {}],
+      ['lfo', 'LFO', 40, 500, 0, 0, { 'rate': 4, 'name': 'Rate' }],
+      ['resistor', 'Rr', 520, 60, 0, 0, { 'value': '330k' }],
+      ['switch', 'SWc', 720, 60, 0, 0, { 'on': false, 'name': 'Color' }],
+      ['resistor', 'Rw', 1120, 220, 0, 0, { 'value': '10k' }],
+      ['resistor', 'Rd', 1120, 560, 0, 0, { 'value': '10k' }],
+      ['ecap', 'Cout', 1200, 220, 0, 0, { 'value': '1u' }],
+      ['resistor', 'Rp', 1240, 260, 1, 0, { 'value': '100k' }],
+      ['gnd', 'Gp', 1240, 320, 0, 0, {}]
+    ],
+    wires: [['Rf0.0', 'U0.1'], ['Rf0.1', 'U0.2'], ['U0.0', 'VA.0'], ['U0.2', 'R11.0'], ['R11.0', 'Q1.0'], ['Rf1.0', 'U1.1'], ['Rf1.1', 'U1.2'], ['Q1.2', 'LFO.0', true], ['U1.2', 'R12.0'], ['R12.0', 'Q2.0'], ['Rf2.0', 'U2.1'], ['Rf2.1', 'U2.2'], ['Q2.2', 'LFO.0', true], ['U2.2', 'R13.0'], ['R13.0', 'Q3.0'], ['Rf3.0', 'U3.1'], ['Rf3.1', 'U3.2'], ['Q3.2', 'LFO.0', true], ['U3.2', 'R14.0'], ['R14.0', 'Q4.0'], ['Rf4.0', 'U4.1'], ['Rf4.1', 'U4.2'], ['Q4.2', 'LFO.0', true], ['Rf0.0', 'Rr.0', true], ['Rr.1', 'SWc.0'], ['SWc.1', 'U4.2'], ['U4.2', 'Rw.0'], ['Q1.0', 'Rd.0', true], ['Rw.1', 'Rd.1']],
+    ports: { in: 'Cin.0', out: 'Cout.1' }, knobs: [['LFO', 'Rate', 'rate']], switches: [['SWc', 'Color']] }, 160, 320),
+
+  crusher: { name: 'Bit crusher', cat: 'Delay & digital', desc: 'Digital lo-fi chip (modelled): cuts the bit depth (16 down to 2 bits) and the sample rate (44 kHz down to about 1 kHz) for gritty, aliased, video-game tones.',
+    parts: [
+      ['cap', 'Cin', 40, 100, 0, 0, { value: '100n' }], ['resistor', 'R1', 80, 140, 1, 0, { value: '1M' }], ['gnd', 'G1', 80, 200, 0, 0, {}],
+      ['crusher', 'BC', 120, 100, 0, 0, { bits: 6, rate: 5, mix: 10, name: 'Crusher' }]
+    ],
+    wires: [], ports: { in: 'Cin.0', out: 'BC.1' }, knobs: [['BC', 'Bits', 'bits'], ['BC', 'Rate', 'rate'], ['BC', 'Mix', 'mix']] },
+
+  revreverb: { name: 'Reverse reverb', cat: 'Delay & digital', desc: 'Digital reverb chip (modelled) that records the reverb in chunks and plays each one backwards, so the sound swells up into every note. Length sets the chunk size.',
+    parts: [
+      ['cap', 'Cin', 40, 100, 0, 0, { value: '100n' }], ['resistor', 'R1', 80, 140, 1, 0, { value: '1M' }], ['gnd', 'G1', 80, 200, 0, 0, {}],
+      ['revreverb', 'RV', 120, 100, 0, 0, { time: 5, decay: 6, mix: 6, name: 'Reverse' }]
+    ],
+    wires: [], ports: { in: 'Cin.0', out: 'RV.1' }, knobs: [['RV', 'Length', 'time'], ['RV', 'Decay', 'decay'], ['RV', 'Mix', 'mix']] },
+
+  blend: { name: 'Clean blend', cat: 'Utility', desc: 'Mixes two signals. Wire the effect into A (wet) and the clean signal into B.',
+    parts: [
+      ['resistor', 'RA', 40, 60, 0, 0, { value: '10k' }], ['resistor', 'RB', 40, 140, 0, 0, { value: '10k' }],
+      ['pot', 'VR1', 80, 100, 3, 0, { value: '100k', taper: 'B', pos: 5, name: 'Blend' }]
+    ],
+    wires: [], ports: { inA: 'RA.0', inB: 'RB.0', out: 'VR1.1' }, portLabels: { inA: 'A wet', inB: 'B clean' }, knobs: [['VR1', 'Blend']] },
+
+  clipper: { name: 'Diode clipper', cat: 'Utility', desc: 'A pair of diodes to ground with an on/off switch. Pick the diode type.',
+    parts: [
+      ['resistor', 'R1', 40, 100, 0, 0, { value: '4.7k' }], ['switch', 'SW', 80, 140, 1, 0, { on: true, name: 'Clip' }],
+      ['diode', 'D1', 80, 220, 1, 0, { model: '1N4148' }], ['diode', 'D2', 160, 220, 3, 1, { model: '1N4148' }], ['gnd', 'G1', 80, 280, 0, 0, {}]
+    ],
+    wires: [['SW.1', 'D2.1'], ['D1.1', 'D2.0']],
+    ports: { in: 'R1.0', out: 'R1.1' }, switches: [['SW', 'Clip']], diodes: ['D1', 'D2'] }
+};
+var BLOCK_CATS = ['I/O', 'Gain & clipping', 'Tone shaping', 'Filters & wah', 'Modulation', 'Delay & digital', 'Utility'];
+var DIODE_CHOICES = [['1N4148', 'Silicon'], ['1N34A', 'Germanium'], ['LED red', 'LED'], ['1N5817', 'Schottky']];
+
+(function () { // precompute template bounding boxes
+  Object.keys(BLOCKS).forEach(function (k) {
+    var T = BLOCKS[k], x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+    T.parts.forEach(function (p) {
+      var part = { type: p[0], x: p[2], y: p[3], rot: p[4], flip: !!p[5] };
+      pinPositions(part).concat([[p[2], p[3]]]).forEach(function (q) { x0 = Math.min(x0, q[0]); y0 = Math.min(y0, q[1]); x1 = Math.max(x1, q[0]); y1 = Math.max(y1, q[1]); });
+    });
+    T.bb = [x0, y0, x1, y1];
+  });
+})();
+
+function blkNextRef(circuit, type) {
+  var pre = { resistor: 'R', cap: 'C', ecap: 'C', pot: 'VR', inductor: 'L', diode: 'D', led: 'D', npn: 'Q', pnp: 'Q', jfet: 'Q', opamp: 'U', injack: 'J', outjack: 'J', gnd: 'G', vcc: 'V', switch: 'SW', delay: 'DL', crusher: 'IC', revreverb: 'IC', lfo: 'LFO', vcr: 'OTA' }[type], mx = 0;
+  circuit.parts.forEach(function (p) { if (p.ref && p.ref.indexOf(pre) === 0) { var n = parseInt(p.ref.slice(pre.length), 10); if (n > mx) mx = n; } });
+  return pre + (mx + 1);
+}
+// Create block parts in circuit. ids: function returning next numeric id.
+function blkInstantiate(circuit, type, bx, by, newId, bid) {
+  var T = BLOCKS[type];
+  var ox = Math.round(bx * BLK_K / 20) * 20 - Math.round(T.bb[0] / 20) * 20;
+  var oy = Math.round(by * BLK_K / 20) * 20 - Math.round(T.bb[1] / 20) * 20;
+  bid = bid || ('b' + newId());
+  var map = {};
+  T.parts.forEach(function (p) {
+    var id = 'p' + newId();
+    var props = JSON.parse(JSON.stringify(p[6]));
+    circuit.parts.push({ id: id, type: p[0], ref: blkNextRef(circuit, p[0]), x: p[2] + ox, y: p[3] + oy, rot: p[4], flip: !!p[5], props: props, blk: bid });
+    map[p[1]] = id;
+  });
+  T.wires.forEach(function (w) {
+    var a = w[0].split('.'), b = w[1].split('.');
+    circuit.wires.push({ id: 'w' + newId(), a: map[a[0]] + ':' + a[1], b: map[b[0]] + ':' + b[1], v: !!w[2], blk: bid });
+  });
+  var ports = {};
+  Object.keys(T.ports).forEach(function (k) { var s = T.ports[k].split('.'); ports[k] = map[s[0]] + ':' + s[1]; });
+  var blk = { id: bid, type: type, x: bx, y: by, map: map, ports: ports, opts: {}, ox: ox, oy: oy };
+  circuit.blocks = circuit.blocks || [];
+  circuit.blocks.push(blk);
+  blk.sig = blkSig(circuit, blk);
+  return blk;
+}
+function blkSig(circuit, blk) {
+  var inv = {}, out = [];
+  Object.keys(blk.map || {}).forEach(function (r) { inv[blk.map[r]] = r; });
+  var byId = {}; circuit.parts.forEach(function (p) { byId[p.id] = p; });
+  Object.keys(blk.map || {}).sort().forEach(function (r) {
+    var p = byId[blk.map[r]];
+    if (!p || p.blk !== blk.id) { out.push(r + ':gone'); return; }
+    var pr = {}; Object.keys(p.props || {}).forEach(function (k) { if (['pos', 'name', 'on', 'time', 'repeats', 'mix', 'bits', 'rate', 'decay'].indexOf(k) < 0) pr[k] = p.props[k]; });
+    out.push(r + ':' + p.type + JSON.stringify(pr));
+  });
+  circuit.parts.forEach(function (p) { if (p.blk === blk.id && !inv[p.id]) out.push('extra:' + p.type); });
+  var ws = [];
+  circuit.wires.forEach(function (w) {
+    if (w.blk !== blk.id) return;
+    var a = w.a.split(':'), b = w.b.split(':');
+    var s1 = (inv[a[0]] || '?') + '.' + a[1], s2 = (inv[b[0]] || '?') + '.' + b[1];
+    ws.push(s1 < s2 ? s1 + '-' + s2 : s2 + '-' + s1);
+  });
+  ws.sort();
+  return out.join('|') + '#' + ws.join(',');
+}
+// Link two blocks: from.out -> to.port
+function blkLink(circuit, fromBlk, toBlk, port, newId) {
+  var a = fromBlk.ports.out, b = toBlk.ports[port];
+  if (!a || !b) return null;
+  // one link per input
+  circuit.wires = circuit.wires.filter(function (w) { return !(w.link && w.lt === toBlk.id && w.lp === port); });
+  var w = { id: 'w' + newId(), a: a, b: b, v: false, link: true, lf: fromBlk.id, lt: toBlk.id, lp: port };
+  circuit.wires.push(w);
+  return w;
+}
+if (typeof module !== 'undefined') module.exports = { BLOCKS: BLOCKS, blkInstantiate: blkInstantiate, blkLink: blkLink, blkSig: blkSig, BLK_K: BLK_K };
