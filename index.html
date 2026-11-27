@@ -1783,7 +1783,7 @@ var BLOCKS = {
       ['cap', 'C4', 960, 280, 1, 0, { 'value': '22n' }],
       ['gnd', 'G4', 960, 340, 0, 0, {}],
       ['lfo', 'LFO', 40, 500, 0, 0, { 'rate': 4, 'name': 'Rate' }],
-      ['resistor', 'Rr', 520, 60, 0, 0, { 'value': '330k' }],
+      ['resistor', 'Rr', 520, 60, 0, 0, { 'value': '220k' }], ['resistor', 'Rb', 120, 380, 0, 0, { 'value': '100k' }],
       ['switch', 'SWc', 720, 60, 0, 0, { 'on': false, 'name': 'Color' }],
       ['resistor', 'Rw', 1120, 220, 0, 0, { 'value': '10k' }],
       ['resistor', 'Rd', 1120, 560, 0, 0, { 'value': '10k' }],
@@ -1791,7 +1791,7 @@ var BLOCKS = {
       ['resistor', 'Rp', 1240, 260, 1, 0, { 'value': '100k' }],
       ['gnd', 'Gp', 1240, 320, 0, 0, {}]
     ],
-    wires: [['Rf0.0', 'U0.1'], ['Rf0.1', 'U0.2'], ['U0.0', 'VA.0'], ['U0.2', 'R11.0'], ['R11.0', 'Q1.0'], ['Rf1.0', 'U1.1'], ['Rf1.1', 'U1.2'], ['Q1.2', 'LFO.0', true], ['U1.2', 'R12.0'], ['R12.0', 'Q2.0'], ['Rf2.0', 'U2.1'], ['Rf2.1', 'U2.2'], ['Q2.2', 'LFO.0', true], ['U2.2', 'R13.0'], ['R13.0', 'Q3.0'], ['Rf3.0', 'U3.1'], ['Rf3.1', 'U3.2'], ['Q3.2', 'LFO.0', true], ['U3.2', 'R14.0'], ['R14.0', 'Q4.0'], ['Rf4.0', 'U4.1'], ['Rf4.1', 'U4.2'], ['Q4.2', 'LFO.0', true], ['Rf0.0', 'Rr.0', true], ['Rr.1', 'SWc.0'], ['SWc.1', 'U4.2'], ['U4.2', 'Rw.0'], ['Q1.0', 'Rd.0', true], ['Rw.1', 'Rd.1']],
+    wires: [['Rf0.0', 'U0.1'], ['Rf0.1', 'U0.2'], ['U0.0', 'Rb.0'], ['Rb.1', 'VA.0'], ['U0.2', 'R11.0'], ['R11.0', 'Q1.0'], ['Rf1.0', 'U1.1'], ['Rf1.1', 'U1.2'], ['Q1.2', 'LFO.0', true], ['U1.2', 'R12.0'], ['R12.0', 'Q2.0'], ['Rf2.0', 'U2.1'], ['Rf2.1', 'U2.2'], ['Q2.2', 'LFO.0', true], ['U2.2', 'R13.0'], ['R13.0', 'Q3.0'], ['Rf3.0', 'U3.1'], ['Rf3.1', 'U3.2'], ['Q3.2', 'LFO.0', true], ['U3.2', 'R14.0'], ['R14.0', 'Q4.0'], ['Rf4.0', 'U4.1'], ['Rf4.1', 'U4.2'], ['Q4.2', 'LFO.0', true], ['U0.0', 'Rr.0', true], ['Rr.1', 'SWc.0'], ['SWc.1', 'U4.2'], ['U4.2', 'Rw.0'], ['Q1.0', 'Rd.0', true], ['Rw.1', 'Rd.1']],
     ports: { in: 'Cin.0', out: 'Cout.1' }, knobs: [['LFO', 'Rate', 'rate']], switches: [['SWc', 'Color']] }, 160, 320),
 
   crusher: { name: 'Bit crusher', cat: 'Delay & digital', desc: 'Digital lo-fi chip (modelled): cuts the bit depth (16 down to 2 bits) and the sample rate (44 kHz down to about 1 kHz) for gritty, aliased, video-game tones.',
