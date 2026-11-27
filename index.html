@@ -2908,7 +2908,7 @@ function loadRecording(file) {
 // ---------- simulation ----------
 var workerURL = URL.createObjectURL(new Blob([$('simsrc').textContent], { type: 'text/javascript' }));
 var worker = null, simId = 0, simTimer = null;
-function scheduleSim(ms) { clearTimeout(simTimer); simTimer = setTimeout(runSim, ms == null ? 250 : ms); }
+function scheduleSim(ms) { sim.stale = true; clearTimeout(simTimer); simTimer = setTimeout(runSim, ms == null ? 250 : ms); }
 function setStatus(txt, prog) {
   $('statusTxt').textContent = txt;
   $('prog').style.display = prog == null ? 'none' : 'block';
@@ -2919,7 +2919,7 @@ function runSim() {
   nl.fixedNets = {}; nl.job.fixed.forEach(function (f) { nl.fixedNets[f.net] = 1; });
   var sig = makeInput();
   var signature = JSON.stringify(nl.job) + '|' + inputKey + '|' + supply;
-  if (signature === sim.sig && sim.result && !nl.errors.length) { sim.nl = nl; render(); renderSide(); return; }
+  if (signature === sim.sig && sim.result && !nl.errors.length) { sim.nl = nl; sim.stale = false; render(); renderSide(); if (pendingPlay) { var pw = pendingPlay; pendingPlay = null; play(pw); } return; }
   sim.nl = nl;
   if (nl.errors.length) {
     if (worker) { worker.terminate(); worker = null; }
@@ -2944,7 +2944,7 @@ function runSim() {
     var bad = false; for (i = 0; i < r.steps; i += 97) if (!isFinite(out[i])) { bad = true; break; }
     if (bad) r.warnings.push('The solver blew up (non-finite voltages). Check for parts shorting the supply.');
     r.pinNet = nl.pinNet; r.fixedNets = nl.fixedNets;
-    sim.result = r; sim.sig = signature;
+    sim.result = r; sim.sig = signature; sim.stale = false;
     setStatus('Solved in ' + (r.ms / 1000).toFixed(2) + ' s');
     render(); renderSide(); drawScope();
     if (pendingPlay) { var w = pendingPlay; pendingPlay = null; play(w); }
@@ -3077,9 +3077,9 @@ function play(which) {
 }
 function playInner(which) {
   var a = getAudio(); if (!a) return;
-  if (which === 'fx' && !sim.result) {
+  if (which === 'fx' && (!sim.result || sim.stale || worker)) {
     if (sim.nl && sim.nl.errors.length) { flashMsg(); audioProblem('The circuit has a problem (see Circuit check), so there’s nothing to play yet.'); return; }
-    pendingPlay = 'fx'; setStatus('Solving, will play when ready…'); scheduleSim(0); return;
+    pendingPlay = 'fx'; setStatus('Solving your latest change, will play when ready…'); if (!worker) scheduleSim(0); return;
   }
   if (a.state !== 'running') {
     var p = null; try { p = a.resume(); } catch (e) { }
