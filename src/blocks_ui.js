@@ -166,12 +166,18 @@ function renderBlocks() {
   });
   blkLinks().forEach(function (w) {
     var a = blockById(w.lf), b = blockById(w.lt);
-    var p1 = blkPortPos(a, 'out'), p2 = blkPortPos(b, w.lp), c = Math.max(40, Math.abs(p2[0] - p1[0]) / 2);
-    var d = 'M' + p1[0] + ' ' + p1[1] + 'C' + (p1[0] + c) + ' ' + p1[1] + ' ' + (p2[0] - c) + ' ' + p2[1] + ' ' + p2[0] + ' ' + p2[1];
+    var p1 = blkPortPos(a, 'out'), p2 = blkPortPos(b, w.lp), c = Math.max(40, Math.abs(p2[0] - p1[0]) / 2), back = p2[0] < p1[0] + 20, d;
+    if (back) {
+      // a backward (feedback) connection: loop out to the right, under the blocks, and back in from the left
+      var yb = 0; (circuit.blocks || []).forEach(function (o) { var so = blkSize(o); if (o.x + so[0] > p2[0] - 30 && o.x < p1[0] + 30) yb = Math.max(yb, o.y + so[1]); });
+      yb += 36;
+      d = 'M' + p1[0] + ' ' + p1[1] + 'C' + (p1[0] + 60) + ' ' + p1[1] + ' ' + (p1[0] + 60) + ' ' + yb + ' ' + (p1[0] + 10) + ' ' + yb +
+        'L' + (p2[0] - 10) + ' ' + yb + 'C' + (p2[0] - 60) + ' ' + yb + ' ' + (p2[0] - 60) + ' ' + p2[1] + ' ' + p2[0] + ' ' + p2[1];
+    } else d = 'M' + p1[0] + ' ' + p1[1] + 'C' + (p1[0] + c) + ' ' + p1[1] + ' ' + (p2[0] - c) + ' ' + p2[1] + ' ' + p2[0] + ' ' + p2[1];
     var isSel = sel && sel.kind === 'link' && sel.id === w.id;
     var isProbe = probeNet != null && sim.result.pinNet[w.a] === probeNet;
-    var mid = bezPt(bezier(p1, p2), 0.5);
-    h += '<g class="lgrp' + (isSel ? ' sel' : '') + '"><path class="blink' + (isSel ? ' sel' : '') + (isProbe ? ' probe' : '') + '" d="' + d + '"/><path class="wirehit" data-link="' + w.id + '" d="' + d + '"><title>Click to select or probe this signal</title></path>' +
+    var mid = back ? [(p1[0] + p2[0]) / 2, yb] : bezPt(bezier(p1, p2), 0.5);
+    h += '<g class="lgrp' + (isSel ? ' sel' : '') + '"><path class="blink' + (back ? ' fback' : '') + (isSel ? ' sel' : '') + (isProbe ? ' probe' : '') + '" d="' + d + '"/>' + (back ? '<text class="fblbl" x="' + mid[0] + '" y="' + (mid[1] - 8) + '" text-anchor="middle">feedback ↺</text>' : '') + '<path class="wirehit" data-link="' + w.id + '" d="' + d + '"><title>Click to select or probe this signal</title></path>' +
       '<g class="ldel"><circle data-dellink="' + w.id + '" cx="' + mid[0] + '" cy="' + mid[1] + '" r="11"><title>Disconnect</title></circle><path d="M' + (mid[0] - 4) + ' ' + (mid[1] - 4) + 'l8 8m0 -8l-8 8"/></g></g>';
   });
   blocks.forEach(function (b) {
@@ -551,6 +557,7 @@ var BLOCK_PRESETS = {
   crush: { name: 'Blocks: Bit crusher fuzz', blocks: [['input', 0, 60], ['fuzz', 160, 50, { VR2: 2.3 }], ['crusher', 370, 50], ['lowpass', 580, 50], ['output', 790, 60]], links: [[0, 1], [1, 2], [2, 3], [3, 4]] },
   lead: { name: 'Blocks: Treble booster lead', blocks: [['input', 0, 60], ['treble', 170, 30], ['clipper', 380, 30], ['lowpass', 590, 30], ['output', 800, 60]], links: [[0, 1], [1, 2], [2, 3], [3, 4]] },
   autowah: { name: 'Blocks: Auto-wah into overdrive', blocks: [['input', 0, 60], ['inbuf', 160, 50], ['autowah', 370, 50], ['overdrive', 580, 50, { VRL: 10 }], ['volume', 790, 50, { VR1: 6.1 }], ['output', 1000, 60]], links: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5]] },
+  fbloop: { name: 'Blocks: Feedback loop (overdrive + delay fed back)', blocks: [['input', 0, 60], ['feedback', 160, 40, { VR1: 7.6 }], ['overdrive', 370, 50, { VRL: 5 }], ['delay', 580, 50, { 'DL.repeats': 0 }], ['output', 800, 60]], links: [[0, 1], [1, 2], [2, 3], [3, 4], [3, 1, 'fb']] },
   touchwah: { name: 'Blocks: Touch wah (envelope filter, funk)', blocks: [['input', 0, 60], ['inbuf', 160, 50], ['touchwah', 370, 50], ['volume', 580, 50, { VR1: 10 }], ['output', 790, 60]], links: [[0, 1], [1, 2], [2, 3], [3, 4]] }
 };
 // a preset block may carry knob settings: { 'VR1': 8, 'LFO.rate': 3 } (template refs); they also become its Reset values

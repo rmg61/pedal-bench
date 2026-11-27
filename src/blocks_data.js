@@ -370,6 +370,20 @@ var BLOCKS = {
     ports: { in: 'R1.0', out: 'R1.1' }, switches: [['SW', 'Clip']], diodes: ['D1', 'D2'] }
 };
 function CTLP() { return typeof ctlProps === 'function' ? ctlProps() : require('./netlist.js').ctlProps(); }
+BLOCKS.feedback = withVref({ name: 'Feedback loop', cat: 'Utility', desc: 'Lets you feed a signal back into the chain. Connect your guitar (or the previous block) to In, and connect the output of any block further along back into Return. The Feedback knob sets how much comes back and which way round: 5 (the centre click) is none, above 5 adds it in phase (resonance, swells and — with gain in the loop — runaway squeals and drones), below 5 adds it inverted (taming, hollow and filtered tones). Every pass round the loop goes through all the blocks in between, so with gain blocks (overdrive, fuzz) in the loop a little goes a long way: just above 6 can already start to drone.',
+  parts: [
+    ['cap', 'Cin', 40, 100, 0, 0, { value: '100n' }], ['resistor', 'Rin', 160, 100, 0, 0, { value: '10k' }],
+    ['opamp', 'U1', 300, 120, 0, 0, { model: 'TL072' }], ['resistor', 'Rf1', 300, 40, 0, 0, { value: '10k' }],
+    ['ecap', 'Cout', 420, 120, 0, 0, { value: '1u' }],
+    ['cap', 'Cfb', 40, 280, 0, 0, { value: '1u' }], ['resistor', 'Rb', 160, 360, 0, 0, { value: '100k' }],
+    ['resistor', 'R2in', 160, 280, 0, 0, { value: '10k' }], ['opamp', 'U2', 300, 300, 0, 0, { model: 'TL072' }], ['resistor', 'R2f', 300, 220, 0, 0, { value: '10k' }],
+    ['pot', 'VR1', 460, 300, 0, 0, { value: '10k', taper: 'B', pos: 7, name: 'Feedback' }], ['resistor', 'Rfb', 460, 200, 0, 0, { value: '12k' }]
+  ],
+  wires: [['Cin.1', 'Rin.0'], ['Rin.1', 'U1.1'], ['U1.0', 'VA.0'], ['Rf1.0', 'U1.1'], ['Rf1.1', 'U1.2'], ['U1.2', 'Cout.0'],
+    ['Cfb.1', 'Rb.0'], ['Rb.1', 'VA.0'], ['Cfb.1', 'R2in.0'], ['R2in.1', 'U2.1'], ['U2.0', 'VA.0'], ['R2f.0', 'U2.1'], ['R2f.1', 'U2.2'],
+    ['VR1.0', 'Cfb.1'], ['VR1.2', 'U2.2'], ['VR1.1', 'Rfb.0'], ['Rfb.1', 'U1.1']],
+  ports: { in: 'Cin.0', fb: 'Cfb.0', out: 'Cout.1' }, portLabels: { in: 'In', fb: 'Return' }, knobs: [['VR1', 'Feedback']] }, 640, 460);
+
 // blocks for the registry chips: input coupling + bias, then the chip
 (function () {
   var CD = typeof CHIPDEF !== 'undefined' ? CHIPDEF : require('./netlist.js').CHIPDEF;
