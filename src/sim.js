@@ -118,19 +118,21 @@ function makeEngine(job) {
   var gminNode = 1e-12;
 
   // per-element dynamic history
-  var caps = [], inds = [], dlys = [], lfos = [];
+  var caps = [], inds = [], dlys = [], lfos = [], envs = [];
   for (i = 0; i < els.length; i++) {
     if (els[i].t === 'C') { els[i].v1 = 0; els[i].v2 = 0; caps.push(els[i]); }
     if (els[i].t === 'L') { els[i].i1 = 0; els[i].i2 = 0; els[i].v = 0; inds.push(els[i]); }
     if (els[i].t === 'DSP') { dspInit(els[i], fs); dlys.push(els[i]); }
     if (els[i].t === 'LFO') { els[i].go = 1 / 1000; els[i].v = els[i].lo; lfos.push(els[i]); }
+    if (els[i].t === 'ENV') { els[i].go = 1 / 1000; els[i].v = 0; els[i].env = 0; els[i].dcm = 0; envs.push(els[i]); }
   }
 
   function addA(r, c, val) {
     var ri = idx[r]; if (ri < 0) return;
     var ci = idx[c];
-    if (ci < 0) b[ri] -= val * V[c]; else A[ri * M + ci] += val;
+    if (ci < 0) b[ri] -= val * V[c]; else if (!rhsOnly) { A[ri * M + ci] += val; if (patMark) patMark[ri * M + ci] = 1; }
   }
+  var patMark = null, rhsOnly = false, linKey = -1;
   function addB(r, val) { var ri = idx[r]; if (ri >= 0) b[ri] += val; }
   function stampG(a, bb, g) { addA(a, a, g); addA(bb, bb, g); addA(a, bb, -g); addA(bb, a, -g); }
   function stampIeq(a, bb, ieq) { addB(a, -ieq); addB(bb, ieq); }
@@ -140,6 +142,27 @@ function makeEngine(job) {
   var NL_TYPES = { D: 1, Q: 1, J: 1, Ux: 1, VCR: 1 };
   var linEls = els.filter(function (e) { return !NL_TYPES[e.t]; }), nlEls = els.filter(function (e) { return NL_TYPES[e.t]; });
   var Alin = new Float64Array(M * M), blin = new Float64Array(M);
+  // unknowns whose voltage sets a nonlinear part's operating point: only these decide convergence in the fast path
+  var nlMark = new Uint8Array(M);
+  nlEls.forEach(function (e) { ['a', 'b', 'c', 'k', 'e', 'd', 'g', 's', 'p', 'n', 'o', 'x'].forEach(function (key) { var nd = e[key]; if (typeof nd === 'number' && nd >= 0 && nd < N && idx[nd] >= 0) nlMark[idx[nd]] = 1; }); });
+  // change of node voltage between the linearisation point (V) and the new solution (sol)
+  function dV(nd) { var i = idx[nd]; return i < 0 ? 0 : sol[i] - V[nd]; }
+  // fast-path convergence: every nonlinear part's controlling voltages moved less than its tolerance,
+  // so its linearisation error is negligible (well under -80 dB)
+  var JTOL = 2e-4;
+  function nlSettled() {
+    for (var q = 0; q < nlEls.length; q++) {
+      var e = nlEls[q];
+      switch (e.t) {
+        case 'D': if (Math.abs(dV(e.a) - dV(e.k)) > JTOL) return false; break;
+        case 'Q': { var db = dV(e.b); if (Math.abs(db - dV(e.e)) > JTOL || Math.abs(db - dV(e.c)) > JTOL) return false; break; }
+        case 'J': { var dg = dV(e.g); if (Math.abs(dg - dV(e.s)) > JTOL || Math.abs(dg - dV(e.d)) > JTOL * 5) return false; break; }
+        case 'Ux': if (Math.abs(dV(e.p) - dV(e.n)) * e.gm / e.imax > 3e-3 || Math.abs(dV(e.x)) > 3e-3) return false; break;
+        case 'VCR': if (Math.abs(dV(e.c)) > JTOL || Math.abs(dV(e.a) - dV(e.b)) > 3e-3) return false; break;
+      }
+    }
+    return true;
+  }
   // full assembly (used for DC and sub-steps)
   function assemble(mode, h, srcScale) {
     A.fill(0); b.fill(0); noncon = false;
@@ -148,10 +171,16 @@ function makeEngine(job) {
   }
   // fast path: linear parts once per time step, then only the nonlinear parts each Newton iteration
   function assembleLin(mode, h) {
-    A.fill(0); b.fill(0);
-    for (var u = 0; u < M; u++) A[u * M + u] += gminNode;
-    stampList(linEls, mode, h, 1);
-    Alin.set(A); blin.set(b);
+    var key = mode * 1e7 + h;
+    if (key !== linKey) {
+      A.fill(0); b.fill(0);
+      for (var u = 0; u < M; u++) A[u * M + u] += gminNode;
+      stampList(linEls, mode, h, 1);
+      Alin.set(A); blin.set(b); linKey = key;
+    } else {
+      // matrix of the linear parts is unchanged; only refresh their history/source currents
+      b.fill(0); rhsOnly = true; stampList(linEls, mode, h, 1); rhsOnly = false; blin.set(b);
+    }
   }
   function assembleNL(mode, h) {
     A.set(Alin); b.set(blin); noncon = false;
@@ -265,6 +294,7 @@ function makeEngine(job) {
         case 'Uo': addA(e.o, e.o, e.go); addA(e.o, e.x, -e.go); break;
         case 'DSP': addA(e.o, e.o, e.go); addA(e.o, e.a, -e.go * (mode === 0 ? 1 : e.dryG)); addB(e.o, e.go * (mode === 0 ? 0 : e.wet)); break;
         case 'LFO': addA(e.o, e.o, e.go); addB(e.o, e.go * (mode === 0 ? e.lo : e.v)); break;
+        case 'ENV': addA(e.o, e.o, e.go); addB(e.o, e.go * (mode === 0 ? 0 : e.v)); break;
         case 'VCR': {
           var vc = V[e.c], uu2 = (vc - e.c0) / (e.c1 - e.c0), lr = Math.log(e.rmax / e.rmin), inr = uu2 > 0 && uu2 < 1;
           uu2 = uu2 < 0 ? 0 : uu2 > 1 ? 1 : uu2;
@@ -282,8 +312,10 @@ function makeEngine(job) {
     addA(row, e.b, dbe + dbc); addA(row, e.e, -dbe); addA(row, e.c, -dbc);
     addB(row, -(I0 - dbe * vbeA - dbc * vbcA));
   }
+  var rowId = new Int32Array(M);
   function lusolve() {
-    // Gaussian elimination with partial pivoting, in place on A,b -> sol
+    // Gaussian elimination with partial pivoting, in place on A,b -> sol (rowId records the pivot rows)
+    for (var k0 = 0; k0 < M; k0++) rowId[k0] = k0;
     for (var k = 0; k < M; k++) {
       var piv = k, mx = Math.abs(A[k * M + k]);
       for (var r = k + 1; r < M; r++) { var v = Math.abs(A[r * M + k]); if (v > mx) { mx = v; piv = r; } }
@@ -291,6 +323,7 @@ function makeEngine(job) {
       if (piv !== k) {
         for (var c = k; c < M; c++) { var t = A[k * M + c]; A[k * M + c] = A[piv * M + c]; A[piv * M + c] = t; }
         var tb = b[k]; b[k] = b[piv]; b[piv] = tb;
+        var ti = rowId[k]; rowId[k] = rowId[piv]; rowId[piv] = ti;
       }
       var d = A[k * M + k], kM = k * M, nnz = 0;
       for (c = k + 1; c < M; c++) if (A[kM + c] !== 0) nzc[nnz++] = c;
@@ -309,20 +342,67 @@ function makeEngine(job) {
       sol[k] = s / A[k * M + k];
     }
   }
+  // ----- sparse LU with a fixed pivot order (re-planned only when a pivot gets weak) -----
+  var pat = null, P = null, rbOff, rbIdx, crOff, crIdx, Abak = new Float64Array(M * M), bbak = new Float64Array(M), replans = 0;
+  function collectPattern() {
+    patMark = new Uint8Array(M * M);
+    for (var u = 0; u < M; u++) patMark[u * M + u] = 1;
+    var sv = V.slice();
+    assemble(0, dt, 1); assemble(1, dt, 1); assemble(2, dt, 1);
+    V.set(sv); pat = patMark; patMark = null;
+  }
+  function plan(perm) {
+    P = Int32Array.from(perm);
+    var F = new Uint8Array(M * M), k, r, c;
+    for (k = 0; k < M; k++) for (c = 0; c < M; c++) F[k * M + c] = pat[P[k] * M + c];
+    for (k = 0; k < M; k++) for (r = k + 1; r < M; r++) if (F[r * M + k]) for (c = k + 1; c < M; c++) if (F[k * M + c]) F[r * M + c] = 1;
+    var rb = [], cr = []; rbOff = new Int32Array(M + 1); crOff = new Int32Array(M + 1);
+    for (k = 0; k < M; k++) {
+      rbOff[k] = rb.length; for (r = k + 1; r < M; r++) if (F[r * M + k]) rb.push(r);
+      crOff[k] = cr.length; for (c = k + 1; c < M; c++) if (F[k * M + c]) cr.push(c);
+    }
+    rbOff[M] = rb.length; crOff[M] = cr.length; rbIdx = Int32Array.from(rb); crIdx = Int32Array.from(cr);
+  }
+  function spSolve() {
+    var k, j, z, d, pk, pr, f;
+    for (k = 0; k < M; k++) {
+      pk = P[k] * M; d = A[pk + k];
+      if (!(Math.abs(d) > 1e-200)) return false;
+      var c0 = crOff[k], c1 = crOff[k + 1], bk = b[P[k]];
+      for (j = rbOff[k]; j < rbOff[k + 1]; j++) {
+        pr = P[rbIdx[j]] * M; f = A[pr + k];
+        if (f === 0) continue;
+        f /= d;
+        if (f > 1e3 || f < -1e3) return false;   // pivot became weak: re-plan with partial pivoting
+        for (z = c0; z < c1; z++) { var cc = crIdx[z]; A[pr + cc] -= f * A[pk + cc]; }
+        b[P[rbIdx[j]]] -= f * bk;
+      }
+    }
+    for (k = M - 1; k >= 0; k--) {
+      pk = P[k] * M; var s = b[P[k]];
+      for (z = crOff[k]; z < crOff[k + 1]; z++) s -= A[pk + crIdx[z]] * sol[crIdx[z]];
+      sol[k] = s / A[pk + k];
+    }
+    return true;
+  }
+  function lusolveFast(mode, h) {
+    if (!pat) { collectPattern(); linKey = -1; assembleLin(mode, h); assembleNL(mode, h); }
+    if (P) { if (spSolve()) return; assembleNL(mode, h); }
+    lusolve(); plan(rowId); replans++;
+  }
   function newton(mode, h, maxIt, srcScale, fast) {
     if (fast) assembleLin(mode, h);
     for (var it = 0; it < maxIt; it++) {
-      if (fast) assembleNL(mode, h); else assemble(mode, h, srcScale);
-      lusolve();
-      var conv = true;
+      if (fast) { assembleNL(mode, h); lusolveFast(mode, h); } else { assemble(mode, h, srcScale); lusolve(); }
+      var conv = fast ? nlSettled() : true;
       for (var u = 0; u < M; u++) {
         var n = unk[u], vn = sol[u];
         if (!isFinite(vn)) return false;
         var dv = vn - V[n];
-        if (Math.abs(dv) > 1e-6 + 1e-5 * Math.abs(vn)) conv = false;
+        if (!fast && Math.abs(dv) > 1e-6 + 1e-5 * Math.abs(vn)) conv = false;
         V[n] = vn;
       }
-      if (conv && !noncon && it > 0) return true;
+      if (conv && !noncon && (it > 0 || fast)) return true;
     }
     return false;
   }
@@ -371,7 +451,7 @@ function makeEngine(job) {
   }
 
   // ---------- one time step ----------
-  var Vprev = new Float64Array(N), nStep = 0, vinPrev = 0, failSteps = 0;
+  var Vprev = new Float64Array(N), Vold = new Float64Array(N), nStep = 0, vinPrev = 0, failSteps = 0;
   function commit() {
     for (var q = 0; q < caps.length; q++) { var c = caps[q]; c.v2 = c.v1; c.v1 = V[c.a] - V[c.b]; }
     for (q = 0; q < inds.length; q++) { var l = inds[q]; var inew = l.gl * (V[l.a] - V[l.b]) + l.il; l.i2 = l.i1; l.i1 = inew; }
@@ -379,8 +459,17 @@ function makeEngine(job) {
   function step(vin) {
     if (inputNet >= 0) V[inputNet] = vin;
     for (var di = 0; di < dlys.length; di++) dspPre(dlys[di]);
+    for (di = 0; di < envs.length; di++) {
+      // envelope follower: fast attack, adjustable release, soft-limited to the 0-5 V control range
+      var ev = envs[di], x = V[ev.a];
+      ev.dcm += (x - ev.dcm) * (1 - Math.exp(-2 * Math.PI * 8 * dt));
+      var rect = Math.abs(x - ev.dcm), co = rect > ev.env ? 1 - Math.exp(-dt / ev.att) : 1 - Math.exp(-dt / ev.rel);
+      ev.env += co * (rect - ev.env);
+      ev.v = 5 * Math.tanh(ev.gain * ev.env / 5);
+    }
     for (di = 0; di < lfos.length; di++) { var lf = lfos[di]; lf.ph = ((lf.ph || 0) + lf.f * dt) % 1; var tri = lf.ph < 0.5 ? lf.ph * 2 : 2 - lf.ph * 2; lf.v = lf.lo + (lf.hi - lf.lo) * tri; }
     Vprev.set(V);
+    if (nStep > 1) for (var pu = 0; pu < M; pu++) { var pn = unk[pu]; V[pn] = 2 * Vprev[pn] - Vold[pn]; } // linear predictor
     var mode = nStep === 0 ? 1 : 2;
     if (!newton(mode, dt, 60, 1, true)) {
       // retry with substeps (backward Euler)
@@ -400,11 +489,12 @@ function makeEngine(job) {
       for (var u = 0; u < M; u++) if (!isFinite(V[unk[u]])) { V.set(Vprev); break; }
     } else commit();
     for (di = 0; di < dlys.length; di++) dspPush(dlys[di], V[dlys[di].a]);
+    Vold.set(Vprev);
     vinPrev = vin; nStep++;
   }
 
   // ---------- change knob/part values in place (keeps the circuit's state) ----------
-  var NODE_KEYS = { R: ['a', 'b'], C: ['a', 'b'], L: ['a', 'b'], D: ['a', 'k'], Q: ['b', 'c', 'e', 'pol'], J: ['d', 'g', 's', 'pol'], U: ['p', 'n', 'o'], DSP: ['a', 'o'], LFO: ['o'], VCR: ['a', 'b', 'c'] };
+  var NODE_KEYS = { R: ['a', 'b'], C: ['a', 'b'], L: ['a', 'b'], D: ['a', 'k'], Q: ['b', 'c', 'e', 'pol'], J: ['d', 'g', 's', 'pol'], U: ['p', 'n', 'o'], DSP: ['a', 'o'], LFO: ['o'], ENV: ['a', 'o'], VCR: ['a', 'b', 'c'] };
   function sameShape(j2) {
     if (!j2 || j2.elements.length !== job.elements.length || j2.nNets !== job.nNets || j2.vcc !== job.vcc || j2.fixed.length !== job.fixed.length) return false;
     for (var i = 0; i < j2.elements.length; i++) {
@@ -419,6 +509,7 @@ function makeEngine(job) {
   }
   function update(j2) {
     if (!sameShape(j2)) return false;
+    linKey = -1;
     for (var i = 0; i < j2.elements.length; i++) {
       var s = j2.elements[i], e = els[elStart[i]];
       switch (s.t) {
@@ -429,6 +520,7 @@ function makeEngine(job) {
         case 'Q': e.is = s.is; e.bf = s.bf; e.br = s.br; break;
         case 'J': e.beta = s.beta; e.vto = s.vto; e.lambda = s.lambda; break;
         case 'LFO': e.f = s.f; break;
+        case 'ENV': e.gain = s.gain; e.rel = s.rel; e.att = s.att; break;
         case 'VCR': e.rmin = s.rmin; e.rmax = s.rmax; break;
         case 'DSP':
           e.mix = s.mix; if (s.fb != null) e.fb = s.fb; if (s.damp != null) e.damp = s.damp; if (s.bits != null) e.bits = s.bits; if (s.N != null) e.N = s.N;
@@ -439,7 +531,7 @@ function makeEngine(job) {
     job = j2;
     return true;
   }
-  return { dcop: dcop, step: step, update: update, V: V, warnings: warnings, M: M, nNets: job.nNets, inputNet: inputNet, fails: function () { return failSteps; } };
+  return { dcop: dcop, step: step, update: update, V: V, warnings: warnings, M: M, nNets: job.nNets, inputNet: inputNet, fails: function () { return failSteps; }, replans: function () { return replans; } };
 }
 
 function simulate(job, progress) {
@@ -459,9 +551,124 @@ function simulate(job, progress) {
   return { rec: rec, steps: steps, data: out, dcV: dcV, warnings: w, unknowns: eng.M };
 }
 
+// ================= real-time streaming (runs in the worker) =================
+// The worker owns the circuit engine; an AudioWorklet (or ScriptProcessor) owns a small ring buffer.
+// Loop mode: the worker keeps ~0.25 s of audio ahead of the player.  Live mode: the player sends
+// microphone blocks and the worker returns processed blocks as fast as it can.
+function makeRT(msg, postMain) {
+  var fs = msg.fs, port = msg.port, eng = null, job = msg.job, outNet = msg.outNet;
+  var loop = msg.loop || null, lpos = 0, live = msg.live;
+  var inScale = msg.inScale || 1, bypass = !!msg.bypass, match = msg.match !== false, cleanGain = msg.cleanGain || 0.35;
+  var produced = 0, consumed = 0, target = Math.round(0.25 * fs), CH = 512;
+  var dc = { x1: 0, y1: 0, R: 1 - 2 * Math.PI * 12 / fs };
+  // loudness matching: loops are measured over a whole pass (so echo tails and sweeps aren't squashed);
+  // live input uses a slow 3 s average that freezes while you're not playing
+  var rIn = 0, rOut = 0, g = 1, gTarget = 1, aR = 1 - Math.exp(-1 / (3 * fs)), aG = 1 - Math.exp(-1 / (0.4 * fs));
+  var sIn = 0, sOut = 0, sN = 0, havePass = false, inPk = 0;
+  var busyMs = 0, audioMs = 0, lastStat = Date.now(), underruns = 0, stopped = false, slowStrikes = 0;
+  var snapN = 4096, snapIn = new Float32Array(snapN), snapOut = new Float32Array(snapN), snapW = 0, lastSnap = 0;
+  var pending = null;
+  function build(j) {
+    var t0 = Date.now();
+    var e = makeEngine(Object.assign({}, j, { fs: fs }));
+    e.dcop();
+    // let coupling caps settle quietly for 50 ms so a rebuild doesn't thump
+    for (var i = 0; i < Math.round(0.05 * fs); i++) e.step(0);
+    busyMs += Date.now() - t0;
+    return e;
+  }
+  eng = build(job);
+  function setJob(j, oN) {
+    outNet = oN;
+    if (eng.update(Object.assign({}, j, { fs: fs }))) { job = j; return 'tweak'; }
+    job = j; eng = build(j); return 'rebuild';
+  }
+  function proc(vin) {
+    eng.step(vin);
+    var v = eng.V[outNet];
+    var y = v - dc.x1 + dc.R * dc.y1; dc.x1 = v; dc.y1 = y;
+    if (!isFinite(y)) { y = 0; dc.x1 = 0; dc.y1 = 0; }
+    if (match) {
+      if (loop) {
+        sIn += vin * vin; sOut += y * y; sN++;
+        if (!havePass) { rIn += (vin * vin - rIn) * 2e-4; rOut += (y * y - rOut) * 2e-4; if (rOut > 1e-12) gTarget = Math.sqrt(rIn / rOut); }
+        if (sN >= loop.length) { if (sOut > 1e-12) gTarget = Math.sqrt(sIn / sOut); havePass = true; sIn = sOut = 0; sN = 0; }
+      } else {
+        inPk = Math.max(Math.abs(vin), inPk * 0.99995);
+        if (Math.abs(vin) > 0.15 * inPk && inPk > 1e-3) { rIn += aR * (vin * vin - rIn); rOut += aR * (y * y - rOut); if (rOut > 1e-12) gTarget = Math.sqrt(rIn / rOut); }
+      }
+      gTarget = Math.min(Math.max(gTarget, 0.03), 30);
+    } else gTarget = 1;
+    g += aG * (gTarget - g);
+    var o = bypass ? vin * cleanGain : y * g * cleanGain;
+    // soft limiter above 0.7 full scale protects ears/speakers from runaway gain
+    var ao = o < 0 ? -o : o; if (ao > 0.7) o = (o < 0 ? -1 : 1) * (0.7 + 0.3 * Math.tanh((ao - 0.7) / 0.3));
+    snapIn[snapW] = vin; snapOut[snapW] = o; snapW = (snapW + 1) % snapN;
+    return o > 1 ? 1 : o < -1 ? -1 : o;
+  }
+  function chunk(inp) {
+    var n = inp ? inp.length : CH, out = new Float32Array(n), t0 = Date.now();
+    for (var i = 0; i < n; i++) {
+      var vin;
+      if (inp) vin = inp[i] * inScale;
+      else { vin = loop ? loop[lpos] : 0; lpos++; if (loop && lpos >= loop.length) lpos = 0; }
+      out[i] = proc(vin);
+    }
+    busyMs += Date.now() - t0; audioMs += n / fs * 1000;
+    produced += n;
+    port.postMessage(out, [out.buffer]);
+  }
+  function stats() {
+    var now = Date.now();
+    if (now - lastSnap > 120) {
+      lastSnap = now;
+      var a = new Float32Array(snapN), b = new Float32Array(snapN);
+      for (var i = 0; i < snapN; i++) { var k = (snapW + i) % snapN; a[i] = snapIn[k]; b[i] = snapOut[k]; }
+      postMain({ type: 'rt-snap', inp: a, out: b, pos: loop ? lpos / loop.length : 0 }, [a.buffer, b.buffer]);
+    }
+    if (now - lastStat > 1000) {
+      var load = audioMs > 0 ? busyMs / audioMs : 0;
+      postMain({ type: 'rt-stats', load: load, underruns: underruns });
+      if (load > 0.92) slowStrikes++; else slowStrikes = 0;
+      if (slowStrikes >= 2) postMain({ type: 'rt-slow', load: load });
+      busyMs = 0; audioMs = 0; lastStat = now;
+    }
+  }
+  port.onmessage = function (ev) {
+    var d = ev.data;
+    if (d.c) consumed += d.c;
+    if (d.u) underruns += d.u;
+    if (d.inp) { chunk(d.inp); stats(); }
+  };
+  function pump() {
+    if (stopped) return;
+    if (pending) { var p = pending; pending = null; setJob(p.job, p.outNet); }
+    if (!live) {
+      var t0 = Date.now();
+      while (produced - consumed < target && Date.now() - t0 < 20) chunk(null);
+    }
+    stats();
+    setTimeout(pump, live ? 25 : 8);
+  }
+  // prefill
+  if (!live) while (produced < target) chunk(null);
+  pump();
+  return {
+    update: function (j, oN) { pending = { job: j, outNet: oN }; },
+    _chunk: function () { chunk(null); }, // test hook
+    set: function (o) { if ('bypass' in o) bypass = o.bypass; if ('match' in o) { match = o.match; havePass = false; rIn = rOut = 0; sIn = sOut = 0; sN = 0; } if ('cleanGain' in o) cleanGain = o.cleanGain; if ('inScale' in o) inScale = o.inScale; if (o.loop) { loop = o.loop; lpos = lpos % loop.length; havePass = false; sIn = sOut = 0; sN = 0; } },
+    stop: function () { stopped = true; try { port.close(); } catch (e) { } }
+  };
+}
+
 if (typeof self !== 'undefined' && typeof window === 'undefined' && typeof module === 'undefined') {
+  var rtCur = null;
   self.onmessage = function (ev) {
     var job = ev.data;
+    if (job.type === 'rt-start') { if (rtCur) rtCur.stop(); try { rtCur = makeRT(job, function (m, tr) { self.postMessage(m, tr || []); }); self.postMessage({ type: 'rt-ready' }); } catch (err) { self.postMessage({ type: 'rt-error', message: String(err && err.message || err) }); } return; }
+    if (job.type === 'rt-update') { if (rtCur) rtCur.update(job.job, job.outNet); return; }
+    if (job.type === 'rt-set') { if (rtCur) rtCur.set(job); return; }
+    if (job.type === 'rt-stop') { if (rtCur) rtCur.stop(); rtCur = null; return; }
     try {
       var t0 = Date.now();
       var r = simulate(job, function (p) { self.postMessage({ type: 'progress', id: job.id, p: p }); });

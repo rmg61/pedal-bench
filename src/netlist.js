@@ -59,6 +59,8 @@ function fmtValue(v, unit) {
 function crushBits(k) { return Math.max(2, Math.round(16 - 1.4 * Math.max(0, Math.min(10, k)))); }
 function crushHold(k) { return Math.max(1, Math.round(Math.exp(Math.log(40) * Math.max(0, Math.min(10, k)) / 10))); }
 function revMs(t) { return 200 + 100 * Math.max(0, Math.min(10, t)); }
+function envGain(t) { return 60 * Math.pow(10, (Math.max(0, Math.min(10, t)) - 5) / 8); }
+function envRelMs(t) { return 40 * Math.pow(15, Math.max(0, Math.min(10, t)) / 10); }
 function lfoHz(t) { return 0.1 * Math.exp(Math.log(80) * Math.max(0, Math.min(10, t)) / 10); }
 function delayMs(t) { return 30 * Math.exp(Math.log(800 / 30) * Math.max(0, Math.min(10, t)) / 10); }
 function potTaper(p, taper) {
@@ -83,7 +85,7 @@ var PINDEF = {
   pot: [[-40, 0], [0, 40], [40, 0]],
   switch: [[-40, 0], [40, 0]],
   delay: [[-40, 0], [40, 0]], crusher: [[-40, 0], [40, 0]], revreverb: [[-40, 0], [40, 0]],
-  lfo: [[40, 0]], vcr: [[-40, 0], [40, 0], [0, 40]],
+  lfo: [[40, 0]], envf: [[-40, 0], [40, 0]], vcr: [[-40, 0], [40, 0], [0, 40]],
   injack: [[40, 0]],
   outjack: [[-40, 0]],
   gnd: [[0, -20]],
@@ -95,7 +97,7 @@ var PINNAMES = {
   npn: ['base', 'collector', 'emitter'], pnp: ['base', 'collector', 'emitter'],
   jfet: ['gate', 'drain', 'source'], opamp: ['+ input', '− input', 'output'],
   pot: ['lug 1', 'wiper (lug 2)', 'lug 3'], switch: ['1', '2'],
-  delay: ['in', 'out'], crusher: ['in', 'out'], revreverb: ['in', 'out'], lfo: ['out'], vcr: ['1', '2', 'control'], injack: ['tip'], outjack: ['tip'], gnd: ['ground'], vcc: ['+V']
+  delay: ['in', 'out'], crusher: ['in', 'out'], revreverb: ['in', 'out'], lfo: ['out'], envf: ['in', 'out'], vcr: ['1', '2', 'control'], injack: ['tip'], outjack: ['tip'], gnd: ['ground'], vcc: ['+V']
 };
 
 function xform(part, lx, ly) {
@@ -218,6 +220,7 @@ function buildNetlist(circuit, vcc) {
         els.push({ t: 'DSP', kind: 'revrev', a: N(p, 0), o: N(p, 1), ms: revMs(pr.time == null ? 5 : pr.time), fb: 0.7 + 0.027 * dk, damp: 0.45 - 0.025 * dk, mix: 1.5 * (pr.mix == null ? 7 : pr.mix) / 10 });
         break;
       }
+      case 'envf': els.push({ t: 'ENV', a: N(p, 0), o: N(p, 1), gain: envGain(pr.sens == null ? 5 : pr.sens), att: 0.004, rel: envRelMs(pr.decay == null ? 4 : pr.decay) / 1000 }); break;
       case 'lfo': els.push({ t: 'LFO', o: N(p, 0), f: lfoHz(pr.rate == null ? 4 : pr.rate), lo: 0, hi: 5 }); break;
       case 'vcr': els.push({ t: 'VCR', a: N(p, 0), b: N(p, 1), c: N(p, 2), rmin: parseValue(pr.rmin || '2.2k'), rmax: parseValue(pr.rmax || '47k'), c0: 0, c1: 5 }); break;
       case 'injack': nIn++; inNet = N(p, 0); break;

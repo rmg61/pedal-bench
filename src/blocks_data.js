@@ -41,10 +41,11 @@ var BLOCKS = {
       ['pot', 'VR1', 160, 60, 0, 0, { value: '500k', taper: 'A', pos: 5, name: 'Drive' }],
       ['diode', 'D1', 160, 20, 0, 0, { model: '1N4148' }], ['diode', 'D2', 160, -40, 2, 1, { model: '1N4148' }],
       ['resistor', 'Rg', 80, 140, 0, 0, { value: '4.7k' }], ['cap', 'Cg', 0, 100, 1, 0, { value: '47n' }], ['gnd', 'Gg', 0, 40, 2, 0, {}],
-      ['ecap', 'C2', 240, 160, 0, 0, { value: '1u' }], ['resistor', 'Rp', 320, 200, 1, 0, { value: '100k' }], ['gnd', 'Gp', 320, 260, 0, 0, {}]
+      ['ecap', 'C2', 240, 160, 0, 0, { value: '1u' }],
+      ['pot', 'VRL', 360, 260, 3, 0, { value: '100k', taper: 'A', pos: 6.6, name: 'Level' }], ['gnd', 'GL', 360, 320, 0, 0, {}]
     ],
-    wires: [['C1.1', 'U1.0'], ['C1.1', 'R1.0'], ['Cg.1', 'Rg.0'], ['R1.1', 'VA.0'], ['VR1.1', 'VR1.2'], ['VR1.2', 'U1.2'], ['D1.0', 'VR1.0'], ['D1.1', 'VR1.2'], ['D2.1', 'D1.0'], ['D2.0', 'D1.1'], ['C2.1', 'Rp.0']],
-    ports: { in: 'C1.0', out: 'Rp.0' }, knobs: [['VR1', 'Drive']], diodes: ['D1', 'D2'] }, 80, 320),
+    wires: [['C1.1', 'U1.0'], ['C1.1', 'R1.0'], ['Cg.1', 'Rg.0'], ['R1.1', 'VA.0'], ['VR1.1', 'VR1.2'], ['VR1.2', 'U1.2'], ['D1.0', 'VR1.0'], ['D1.1', 'VR1.2'], ['D2.1', 'D1.0'], ['D2.0', 'D1.1'], ['C2.1', 'VRL.2'], ['VRL.0', 'GL.0']],
+    ports: { in: 'C1.0', out: 'VRL.1' }, knobs: [['VR1', 'Drive'], ['VRL', 'Level']], diodes: ['D1', 'D2'] }, 80, 320),
 
   distortion: withVref({ name: 'Distortion', cat: 'Gain & clipping', desc: 'High-gain op-amp stage, then diodes to ground: hard, buzzy clipping.',
     parts: [
@@ -54,10 +55,11 @@ var BLOCKS = {
       ['cap', 'Cf', 160, 10, 0, 0, { value: '100p' }],
       ['resistor', 'Rg', 80, 140, 0, 0, { value: '4.7k' }], ['ecap', 'Cg', 0, 100, 3, 0, { value: '2.2u' }], ['gnd', 'Gg', 0, 40, 2, 0, {}],
       ['ecap', 'C2', 240, 160, 0, 0, { value: '1u' }], ['resistor', 'R6', 320, 160, 0, 0, { value: '10k' }],
-      ['diode', 'D3', 360, 200, 1, 0, { model: '1N4148' }], ['diode', 'D4', 440, 200, 3, 1, { model: '1N4148' }], ['gnd', 'Gd', 360, 260, 0, 0, {}]
+      ['diode', 'D3', 360, 200, 1, 0, { model: '1N4148' }], ['diode', 'D4', 440, 200, 3, 1, { model: '1N4148' }], ['gnd', 'Gd', 360, 260, 0, 0, {}],
+      ['pot', 'VRL', 520, 260, 3, 0, { value: '100k', taper: 'A', pos: 6.2, name: 'Level' }], ['gnd', 'GL', 520, 320, 0, 0, {}]
     ],
-    wires: [['C1.1', 'U1.0'], ['C1.1', 'R1.0'], ['Cg.0', 'Rg.0'], ['R1.1', 'VA.0'], ['VR1.1', 'VR1.2'], ['VR1.2', 'U1.2'], ['Cf.0', 'VR1.0'], ['Cf.1', 'VR1.2'], ['R6.1', 'D4.1'], ['D3.1', 'D4.0']],
-    ports: { in: 'C1.0', out: 'D4.1' }, knobs: [['VR1', 'Drive']], diodes: ['D3', 'D4'] }, 80, 320),
+    wires: [['C1.1', 'U1.0'], ['C1.1', 'R1.0'], ['Cg.0', 'Rg.0'], ['R1.1', 'VA.0'], ['VR1.1', 'VR1.2'], ['VR1.2', 'U1.2'], ['Cf.0', 'VR1.0'], ['Cf.1', 'VR1.2'], ['R6.1', 'D4.1'], ['D3.1', 'D4.0'], ['D4.1', 'VRL.2'], ['VRL.0', 'GL.0']],
+    ports: { in: 'C1.0', out: 'VRL.1' }, knobs: [['VR1', 'Drive'], ['VRL', 'Level']], diodes: ['D3', 'D4'] }, 80, 320),
 
   fuzz: { name: 'Fuzz', cat: 'Gain & clipping', desc: 'Two-transistor fuzz with feedback: thick, sputtery square-ish wave.',
     parts: [
@@ -66,7 +68,7 @@ var BLOCKS = {
       ['npn', 'Q2', 340, 260, 0, 0, { model: 'BC109', hfe: '200' }], ['resistor', 'R3', 360, 180, 1, 0, { value: '470' }],
       ['resistor', 'R2', 360, 100, 1, 0, { value: '4.7k' }], ['vcc', 'V2', 360, 40, 0, 0, {}],
       ['cap', 'C2', 440, 220, 0, 0, { value: '10n' }],
-      ['pot', 'VR2', 520, 260, 3, 0, { value: '500k', taper: 'A', pos: 5, name: 'Level' }], ['gnd', 'G2', 520, 320, 0, 0, {}],
+      ['pot', 'VR2', 520, 260, 3, 0, { value: '500k', taper: 'A', pos: 3, name: 'Level' }], ['gnd', 'G2', 520, 320, 0, 0, {}],
       ['pot', 'VR1', 360, 380, 1, 1, { value: '1k', taper: 'B', pos: 8, name: 'Fuzz' }], ['gnd', 'G3', 360, 440, 0, 0, {}],
       ['ecap', 'C3', 400, 420, 1, 0, { value: '22u' }], ['gnd', 'G4', 400, 480, 0, 0, {}],
       ['resistor', 'R4', 240, 440, 0, 0, { value: '100k' }]
@@ -109,15 +111,41 @@ var BLOCKS = {
 
   wah: withVref({ name: 'Wah (fixed)', cat: 'Filters & wah', desc: 'Resonant band-pass filter, like a wah pedal parked at one spot. Position sweeps it.',
     parts: [
-      ['cap', 'Cin', 40, 160, 0, 0, { value: '100n' }], ['resistor', 'R1', 120, 160, 0, 0, { value: '68k' }],
-      ['cap', 'C1', 200, 160, 0, 0, { value: '10n' }], ['opamp', 'U1', 280, 180, 0, 1, { model: 'TL072' }],
-      ['resistor', 'R3', 280, 100, 0, 0, { value: '150k' }], ['cap', 'C2', 240, 40, 0, 0, { value: '10n' }],
+      ['cap', 'Cin', 40, 160, 0, 0, { value: '100n' }], ['resistor', 'R1', 120, 160, 0, 0, { value: '10k' }],
+      ['cap', 'C1', 200, 160, 0, 0, { value: '12n' }], ['opamp', 'U1', 280, 180, 0, 1, { model: 'TL072' }],
+      ['resistor', 'R3', 280, 100, 0, 0, { value: '150k' }], ['cap', 'C2', 240, 40, 0, 0, { value: '12n' }],
       ['resistor', 'R2', 160, 200, 1, 0, { value: '390' }],
-      ['pot', 'VR1', 120, 240, 0, 0, { value: '10k', taper: 'C', pos: 5, name: 'Position' }], ['gnd', 'G1', 120, 300, 0, 0, {}],
+      ['pot', 'VR1', 120, 240, 0, 0, { value: '25k', taper: 'C', pos: 5, name: 'Position' }], ['gnd', 'G1', 120, 300, 0, 0, {}],
       ['ecap', 'Cout', 360, 180, 0, 0, { value: '1u' }]
     ],
     wires: [['R3.0', 'U1.1'], ['R3.1', 'U1.2'], ['C2.0', 'R1.1'], ['C2.1', 'R3.1'], ['U1.0', 'VA.0'], ['VR1.0', 'VR1.1', true]],
     ports: { in: 'Cin.0', out: 'Cout.1' }, knobs: [['VR1', 'Position']] }, 240, 280),
+
+  autowah: withVref({ name: 'Auto-wah', cat: 'Filters & wah', desc: 'The wah filter swept up and down by itself. An LFO drives a voltage-controlled resistor where the wah pedal’s Position pot would be. Rate sets how fast it rocks.',
+    parts: [
+      ['cap', 'Cin', 40, 160, 0, 0, { value: '100n' }], ['resistor', 'R1', 120, 160, 0, 0, { value: '10k' }],
+      ['cap', 'C1', 200, 160, 0, 0, { value: '12n' }], ['opamp', 'U1', 280, 180, 0, 1, { model: 'TL072' }],
+      ['resistor', 'R3', 280, 100, 0, 0, { value: '150k' }], ['cap', 'C2', 240, 40, 0, 0, { value: '12n' }],
+      ['resistor', 'R2', 160, 200, 1, 0, { value: '390' }],
+      ['vcr', 'Qw', 200, 320, 0, 0, { rmin: '100', rmax: '25k' }], ['gnd', 'Gw', 280, 380, 0, 0, {}],
+      ['lfo', 'LFO', 120, 420, 0, 0, { rate: 5, name: 'Rate' }],
+      ['ecap', 'Cout', 360, 180, 0, 0, { value: '1u' }]
+    ],
+    wires: [['R3.0', 'U1.1'], ['R3.1', 'U1.2'], ['C2.0', 'R1.1'], ['C2.1', 'R3.1'], ['U1.0', 'VA.0'], ['Qw.0', 'R2.1'], ['Qw.1', 'Gw.0'], ['Qw.2', 'LFO.0']],
+    ports: { in: 'Cin.0', out: 'Cout.1' }, knobs: [['LFO', 'Rate', 'rate']] }, 240, 280),
+
+  touchwah: withVref({ name: 'Touch wah', cat: 'Filters & wah', desc: 'Envelope filter (auto-wah that follows your picking, like a Mu-Tron or Q-Tron). An envelope follower turns how hard you pick into a control voltage that sweeps the wah filter: hit harder and it opens up, then it closes as the note fades.',
+    parts: [
+      ['cap', 'Cin', 40, 160, 0, 0, { value: '100n' }], ['resistor', 'R1', 120, 160, 0, 0, { value: '10k' }],
+      ['cap', 'C1', 200, 160, 0, 0, { value: '12n' }], ['opamp', 'U1', 280, 180, 0, 1, { model: 'TL072' }],
+      ['resistor', 'R3', 280, 100, 0, 0, { value: '150k' }], ['cap', 'C2', 240, 40, 0, 0, { value: '12n' }],
+      ['resistor', 'R2', 160, 200, 1, 0, { value: '390' }],
+      ['vcr', 'Qw', 200, 320, 0, 0, { rmin: '25k', rmax: '100' }], ['gnd', 'Gw', 280, 380, 0, 0, {}],
+      ['envf', 'ENV', 80, 420, 0, 0, { sens: 5, decay: 5, name: 'Envelope' }],
+      ['ecap', 'Cout', 360, 180, 0, 0, { value: '1u' }]
+    ],
+    wires: [['R3.0', 'U1.1'], ['R3.1', 'U1.2'], ['C2.0', 'R1.1'], ['C2.1', 'R3.1'], ['U1.0', 'VA.0'], ['Qw.0', 'R2.1'], ['Qw.1', 'Gw.0'], ['Qw.2', 'ENV.1'], ['ENV.0', 'Cin.0']],
+    ports: { in: 'Cin.0', out: 'Cout.1' }, knobs: [['ENV', 'Sensitivity', 'sens'], ['ENV', 'Decay', 'decay']] }, 240, 280),
 
   lowpass: { name: 'Treble cut', cat: 'Filters & wah', desc: 'Low-pass filter. Turn Cutoff down to darken the sound.',
     parts: [
@@ -340,7 +368,7 @@ var DIODE_CHOICES = [['1N4148', 'Silicon'], ['1N34A', 'Germanium'], ['LED red', 
 })();
 
 function blkNextRef(circuit, type) {
-  var pre = { resistor: 'R', cap: 'C', ecap: 'C', pot: 'VR', inductor: 'L', diode: 'D', led: 'D', npn: 'Q', pnp: 'Q', jfet: 'Q', opamp: 'U', injack: 'J', outjack: 'J', gnd: 'G', vcc: 'V', switch: 'SW', delay: 'DL', crusher: 'IC', revreverb: 'IC', lfo: 'LFO', vcr: 'OTA' }[type], mx = 0;
+  var pre = { resistor: 'R', cap: 'C', ecap: 'C', pot: 'VR', inductor: 'L', diode: 'D', led: 'D', npn: 'Q', pnp: 'Q', jfet: 'Q', opamp: 'U', injack: 'J', outjack: 'J', gnd: 'G', vcc: 'V', switch: 'SW', delay: 'DL', crusher: 'IC', revreverb: 'IC', lfo: 'LFO', envf: 'ENV', vcr: 'OTA' }[type], mx = 0;
   circuit.parts.forEach(function (p) { if (p.ref && p.ref.indexOf(pre) === 0) { var n = parseInt(p.ref.slice(pre.length), 10); if (n > mx) mx = n; } });
   return pre + (mx + 1);
 }
@@ -354,7 +382,7 @@ function blkInstantiate(circuit, type, bx, by, newId, bid) {
   T.parts.forEach(function (p) {
     var id = 'p' + newId();
     var props = JSON.parse(JSON.stringify(p[6]));
-    var def = {}; ['pos', 'on', 'time', 'repeats', 'mix', 'bits', 'rate', 'decay'].forEach(function (k) { if (props[k] != null) def[k] = props[k]; });
+    var def = {}; ['pos', 'on', 'time', 'repeats', 'mix', 'bits', 'rate', 'decay', 'sens'].forEach(function (k) { if (props[k] != null) def[k] = props[k]; });
     circuit.parts.push({ id: id, type: p[0], ref: blkNextRef(circuit, p[0]), x: p[2] + ox, y: p[3] + oy, rot: p[4], flip: !!p[5], props: props, blk: bid, def: def });
     map[p[1]] = id;
   });
@@ -377,7 +405,7 @@ function blkSig(circuit, blk) {
   Object.keys(blk.map || {}).sort().forEach(function (r) {
     var p = byId[blk.map[r]];
     if (!p || p.blk !== blk.id) { out.push(r + ':gone'); return; }
-    var pr = {}; Object.keys(p.props || {}).forEach(function (k) { if (['pos', 'name', 'on', 'time', 'repeats', 'mix', 'bits', 'rate', 'decay'].indexOf(k) < 0) pr[k] = p.props[k]; });
+    var pr = {}; Object.keys(p.props || {}).forEach(function (k) { if (['pos', 'name', 'on', 'time', 'repeats', 'mix', 'bits', 'rate', 'decay', 'sens'].indexOf(k) < 0) pr[k] = p.props[k]; });
     out.push(r + ':' + p.type + JSON.stringify(pr));
   });
   circuit.parts.forEach(function (p) { if (p.blk === blk.id && !inv[p.id]) out.push('extra:' + p.type); });

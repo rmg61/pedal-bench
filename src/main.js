@@ -35,6 +35,7 @@ var BIN = [
     { key: 'crusher', type: 'crusher', name: 'Bit crusher chip', ds: 'Lo-fi digital chip (modelled)', props: { bits: 6, rate: 5, mix: 10, name: 'Crusher' } },
     { key: 'revreverb', type: 'revreverb', name: 'Reverse reverb chip', ds: 'Backwards reverb chip (modelled)', props: { time: 5, decay: 6, mix: 6, name: 'Reverse' } },
     { key: 'lfo', type: 'lfo', name: 'LFO', ds: 'Slow 0–5 V triangle wave for modulation', props: { rate: 4, name: 'Rate' } },
+    { key: 'envf', type: 'envf', name: 'Envelope follower', ds: 'Turns picking strength into 0–5 V (for touch wah)', props: { sens: 5, decay: 5, name: 'Envelope' } },
     { key: 'vcr', type: 'vcr', name: 'OTA / voltage-controlled resistor', ds: '2.2k–47k set by its control pin (0–5 V)', props: { rmin: '2.2k', rmax: '47k' } }
   ] },
   { cat: 'Connections', items: [
@@ -45,11 +46,11 @@ var BIN = [
     { key: 'switch', type: 'switch', name: 'Toggle switch', ds: 'On/off, e.g. clipping select', props: { on: true, name: 'Switch' } }
   ] }
 ];
-var TYPE_NAME = { resistor: 'Resistor', cap: 'Film capacitor', ecap: 'Electrolytic capacitor', pot: 'Potentiometer', inductor: 'Inductor', diode: 'Diode', led: 'LED', npn: 'NPN transistor', pnp: 'PNP transistor', jfet: 'N-channel JFET', opamp: 'Op-amp', injack: 'Input jack', outjack: 'Output jack', gnd: 'Ground', vcc: '+V supply', switch: 'Toggle switch', delay: 'Delay chip', crusher: 'Bit crusher chip', revreverb: 'Reverse reverb chip', lfo: 'LFO (low-frequency oscillator)', vcr: 'OTA / voltage-controlled resistor' };
-var REF_PREFIX = { resistor: 'R', cap: 'C', ecap: 'C', pot: 'VR', inductor: 'L', diode: 'D', led: 'D', npn: 'Q', pnp: 'Q', jfet: 'Q', opamp: 'U', injack: 'J', outjack: 'J', gnd: 'G', vcc: 'V', switch: 'SW', delay: 'DL', crusher: 'IC', revreverb: 'IC', lfo: 'LFO', vcr: 'OTA' };
+var TYPE_NAME = { resistor: 'Resistor', cap: 'Film capacitor', ecap: 'Electrolytic capacitor', pot: 'Potentiometer', inductor: 'Inductor', diode: 'Diode', led: 'LED', npn: 'NPN transistor', pnp: 'PNP transistor', jfet: 'N-channel JFET', opamp: 'Op-amp', injack: 'Input jack', outjack: 'Output jack', gnd: 'Ground', vcc: '+V supply', switch: 'Toggle switch', delay: 'Delay chip', crusher: 'Bit crusher chip', revreverb: 'Reverse reverb chip', lfo: 'LFO (low-frequency oscillator)', envf: 'Envelope follower', vcr: 'OTA / voltage-controlled resistor' };
+var REF_PREFIX = { resistor: 'R', cap: 'C', ecap: 'C', pot: 'VR', inductor: 'L', diode: 'D', led: 'D', npn: 'Q', pnp: 'Q', jfet: 'Q', opamp: 'U', injack: 'J', outjack: 'J', gnd: 'G', vcc: 'V', switch: 'SW', delay: 'DL', crusher: 'IC', revreverb: 'IC', lfo: 'LFO', envf: 'ENV', vcr: 'OTA' };
 var BBOX = { resistor: [-30, -14, 60, 28], cap: [-24, -18, 48, 36], ecap: [-24, -20, 48, 40], inductor: [-30, -12, 60, 22], diode: [-24, -14, 48, 28], led: [-24, -26, 48, 40],
   npn: [-30, -26, 56, 52], pnp: [-30, -26, 56, 52], jfet: [-30, -26, 56, 52], opamp: [-32, -36, 64, 72], pot: [-30, -14, 60, 46], switch: [-26, -20, 52, 30],
-  delay: [-30, -20, 60, 40], crusher: [-30, -20, 60, 40], revreverb: [-30, -20, 60, 40], lfo: [-26, -18, 52, 36], vcr: [-30, -14, 60, 40], injack: [-26, -16, 46, 32], outjack: [-20, -16, 46, 32], gnd: [-16, -12, 32, 28], vcc: [-16, -24, 32, 36] };
+  delay: [-30, -20, 60, 40], crusher: [-30, -20, 60, 40], revreverb: [-30, -20, 60, 40], lfo: [-26, -18, 52, 36], envf: [-30, -18, 60, 36], vcr: [-30, -14, 60, 40], injack: [-26, -16, 46, 32], outjack: [-20, -16, 46, 32], gnd: [-16, -12, 32, 28], vcc: [-16, -24, 32, 36] };
 var VALUE_PRESETS = {
   resistor: ['100', '470', '1k', '2.2k', '4.7k', '10k', '22k', '33k', '47k', '100k', '220k', '470k', '1M', '2.2M'],
   cap: ['100p', '470p', '1n', '2.2n', '4.7n', '10n', '22n', '47n', '100n', '220n', '470n', '1u'],
@@ -63,7 +64,8 @@ var CHIP_KNOBS = {
   delay: [['time', 'Time', 6], ['repeats', 'Repeats', 4], ['mix', 'Mix', 5]],
   crusher: [['bits', 'Bits', 6], ['rate', 'Rate', 5], ['mix', 'Mix', 10]],
   revreverb: [['time', 'Length', 5], ['decay', 'Decay', 6], ['mix', 'Level', 7]],
-  lfo: [['rate', 'Rate', 4]]
+  lfo: [['rate', 'Rate', 4]],
+  envf: [['sens', 'Sensitivity', 5], ['decay', 'Decay', 5]]
 };
 function knobText(type, prop, v) {
   v = v == null ? 5 : +v;
@@ -71,6 +73,7 @@ function knobText(type, prop, v) {
   if (type === 'revreverb' && prop === 'time') return Math.round(revMs(v)) + ' ms';
   if (type === 'crusher' && prop === 'bits') return crushBits(v) + ' bit';
   if (type === 'crusher' && prop === 'rate') { var k = 44.1 / crushHold(v); return (k >= 10 ? k.toFixed(0) : k.toFixed(1)) + ' kHz'; }
+  if (type === 'envf' && prop === 'decay') return Math.round(envRelMs(v)) + ' ms';
   if (type === 'lfo' && prop === 'rate') { var hz = lfoHz(v); return (hz < 1 ? hz.toFixed(2) : hz.toFixed(1)) + ' Hz'; }
   return v.toFixed(1);
 }
@@ -103,6 +106,7 @@ function symbol(p) {
     case 'crusher': return '<rect class="jackbody" x="-28" y="-18" width="56" height="36" rx="4"/><path class="sym" d="M-40 0H-28M28 0H40"/><path class="sym" style="stroke-width:1.5" d="M-18 8v-4h6v-6h6v-6h6v6h6v6h6v4"/>';
     case 'revreverb': return '<rect class="jackbody" x="-28" y="-18" width="56" height="36" rx="4"/><path class="sym" d="M-40 0H-28M28 0H40"/><path class="sym" style="stroke-width:1.5" d="M18 8v-4M12 8v-7M6 8v-10M0 8v-13M-6 8v-16M-12 8v-10"/>';
     case 'lfo': return '<circle class="jackbody" cx="0" cy="0" r="17"/><path class="sym" d="M17 0H40"/><path class="sym" style="stroke-width:1.5" d="M-11 4L-5.5 -6L0 4L5.5 -6L11 4"/>';
+    case 'envf': return '<rect class="body" x="-24" y="-16" width="48" height="32" rx="4"/><path class="sym" d="M-40 0H-24M24 0H40"/><path class="sym" style="stroke-width:1.5" d="M-15 8L-10 -8L-6 2L-2 -3L3 8L14 8"/>';
     case 'vcr': return '<path class="sym" d="M-40 0H-24L-20 -8L-12 8L-4 -8L4 8L12 -8L20 8L24 0H40M0 40V14"/>' + arrowPoly([[-14, 12], [14, -12], [10, -4]]) + '<path class="sym" style="stroke-width:1.4" d="M-14 12L12 -10"/>';
     case 'delay': return '<rect class="jackbody" x="-28" y="-18" width="56" height="36" rx="4"/><path class="sym" d="M-40 0H-28M28 0H40"/><path class="sym" style="stroke-width:1.5" d="M-18 6h6v-10h6v10h6v-10h6v10h6"/>';
     case 'vcc': return '<path class="sym" d="M0 20V0M-12 0H12"/>';
@@ -124,7 +128,7 @@ var undoStack = [], redoStack = [];
 var supply = 9;
 var showBias = false;
 var sim = { result: null, nl: null, busy: false, sig: '', dirty: true };
-var input = { mode: 'note', note: 45, chord: 'E major', level: 0.2, pickup: 'bridge-hb', pick: 'med' };
+var input = { mode: 'note', note: 45, chord: 'E major', riff: 'Chug · palm-muted E5 (110 bpm)', level: 0.2, pickup: 'bridge-hb', pick: 'med' };
 var inputSig = null, inputKey = '';
 
 function snapshot() { return JSON.stringify({ c: circuit, n: nextId }); }
@@ -301,6 +305,7 @@ function partLabels(p) {
     case 'crusher': side(0, -32, 'CRUSH ' + knobText('crusher', 'bits', pr.bits) + ' ' + knobText('crusher', 'rate', pr.rate), p.ref + ' · mix ' + (+(pr.mix == null ? 10 : pr.mix)).toFixed(1), 'knob'); break;
     case 'revreverb': side(0, -32, 'REVERSE ' + knobText('revreverb', 'time', pr.time), p.ref + ' · decay ' + (+(pr.decay == null ? 6 : pr.decay)).toFixed(1) + ' · level ' + (+(pr.mix == null ? 7 : pr.mix)).toFixed(1), 'knob'); break;
     case 'lfo': side(0, -30, 'LFO ' + knobText('lfo', 'rate', pr.rate), p.ref, 'knob'); break;
+    case 'envf': side(0, -30, 'ENV sens ' + knobText('envf', 'sens', pr.sens) + ' · ' + knobText('envf', 'decay', pr.decay), p.ref, 'knob'); break;
     case 'vcr': side(0, -22, (pr.rmin || '2.2k') + '–' + (pr.rmax || '47k'), p.ref + ' OTA'); break;
   }
   return out;
@@ -591,7 +596,7 @@ $('knobs').addEventListener('click', function (ev) {
   var id = ev.target.dataset.sw; if (!id) return;
   var p = partById(id); pushUndo(); p.props.on = !p.props.on; changed();
 });
-var CTL_KEYS = ['pos', 'on', 'time', 'repeats', 'mix', 'bits', 'rate', 'decay'];
+var CTL_KEYS = ['pos', 'on', 'time', 'repeats', 'mix', 'bits', 'rate', 'decay', 'sens'];
 function ctlPick(props) { var o = {}; CTL_KEYS.forEach(function (k) { if (props && props[k] != null) o[k] = props[k]; }); return o; }
 // Center detent: within ±0.4 of the middle, knobs and sliders click into 5
 function detent(v) { return Math.abs(v - 5) < 0.4 ? 5 : v; }
@@ -662,6 +667,7 @@ function renderInspector() {
   }
   if (p.type === 'crusher') h += '<div class="desc">A digital lo-fi chip, modelled as one part: it holds each sample for a while (lower sample rate) and rounds it to fewer bits, then blends that with the dry signal. Knobs are in Knobs &amp; switches.</div>';
   if (p.type === 'revreverb') h += '<div class="desc">A digital reverse-reverb chip, modelled as one part: a dense reverb is recorded and played back backwards in overlapping crossfaded windows, so each note swells up out of nothing. It outputs only the wet (reversed) signal; blend it with dry using a Wet/dry blend. Knobs are in Knobs &amp; switches.</div>';
+  if (p.type === 'envf') h += '<div class="desc">Envelope follower: reads the voltage on its input, and outputs 0–5 V that jumps up when you pick and falls back as the note dies (Decay sets how fast). Sensitivity sets how much picking it takes to reach 5 V. Wire it to an OTA’s control pin for a touch wah.</div>';
   if (p.type === 'lfo') h += '<div class="desc">Low-frequency oscillator: a slow triangle wave from 0 to 5 V, used to sweep modulation effects like phasers. Rate is in Knobs &amp; switches.</div>';
   if (p.type === 'vcr') {
     h += '<div class="desc">A resistance set by the voltage on its control pin: 0 V gives the low value, 5 V the high value (sweeping smoothly in between). This is how OTA chips like the CA3094/LM13700 act in phasers.</div>';
@@ -726,16 +732,61 @@ var CHORDS = {
   'C major': [48, 52, 55, 60, 64], 'D major': [50, 57, 62, 66], 'G major': [43, 47, 50, 55, 59, 67], 'E7': [40, 47, 50, 56, 59, 64],
   'E5 power chord': [40, 47, 52], 'A5 power chord': [45, 52, 57], 'D5 power chord': [50, 57, 62]
 };
+// ---------- riffs: short loops so time-based effects and wah sweeps can be heard ----------
+// pattern letters per eighth note: m = palm-muted chug, O/G = open power chord, - = keep ringing, . = rest
+var RIFFS = {
+  'Chug · palm-muted E5 (110 bpm)': { bpm: 110, seq: 'mmmmO-mmmmmmG-mm', chords: { m: [40, 47, 52], O: [40, 47, 52], G: [43, 50, 55] } },
+  'Lick · A minor pentatonic': { bpm: 110, notes: [57, 60, 62, 64, 67, 64, 62, 60, 57, 60, 62, 60, 57, null, null, null] },
+  'Arpeggio · A minor (let ring)': { bpm: 110, notes: [45, 52, 57, 60, 64, 60, 57, 52, 45, 52, 57, 60, 64, 60, 57, 52], ring: 4 },
+  'Staccato stabs · E major': { bpm: 110, seq: 'S..S..S.S...S...', chords: { S: [40, 47, 52, 56, 59, 64] }, stac: 0.45 }
+};
+var RIFF_NAMES = Object.keys(RIFFS);
+function riffEvents(rf) {
+  var ev = [], i;
+  if (rf.seq) {
+    for (i = 0; i < rf.seq.length; i++) {
+      var ch = rf.seq[i]; if (ch === '-' || ch === '.') continue;
+      var len = 1; while (rf.seq[i + len] === '-') len++;
+      ev.push({ at: i, len: ch === 'm' ? 0.85 : rf.stac ? rf.stac : len, notes: rf.chords[ch], mute: ch === 'm', acc: ch === 'm' ? 0.75 : 1 });
+    }
+  } else {
+    for (i = 0; i < rf.notes.length; i++) {
+      if (rf.notes[i] == null) continue;
+      var l = 1; while (rf.notes[i + l] === null) l++;
+      ev.push({ at: i, len: rf.ring ? Math.max(l, rf.ring) : l * 0.95, notes: [rf.notes[i]], mute: false, acc: i % 4 === 0 ? 1 : 0.85 });
+    }
+  }
+  return ev;
+}
+function renderRiff(name, opt) {
+  var rf = RIFFS[name] || RIFFS[RIFF_NAMES[0]], e8 = 60 / rf.bpm / 2, steps = rf.seq ? rf.seq.length : rf.notes.length;
+  var total = Math.round(steps * e8 * FS), out = new Float32Array(total), ev = riffEvents(rf);
+  ev.forEach(function (e, k) {
+    var holdS = e.len * e8, dur = Math.min(holdS + 0.06, 3.5);
+    var s = GTR.render(e.notes, { level: opt.level * e.acc, hardness: opt.hardness, pickPos: opt.pickPos, pickup: opt.pickup, dur: Math.max(dur, 0.2), seed: 11 + k * 7 });
+    var st = Math.round(e.at * e8 * FS), hold = Math.round(holdS * FS), rel = Math.round(0.025 * FS), lp = 0;
+    var al = 1 - Math.exp(-2 * Math.PI * 1100 / FS), tau = 0.07 * FS;
+    for (var i = 0; i < s.length && i < hold + rel; i++) {
+      var g = i < hold ? 1 : 1 - (i - hold) / rel, x = s[i];
+      if (e.mute) { lp += al * (x - lp); x = (0.75 * lp + 0.25 * x) * Math.exp(-i / tau) * 1.3; }
+      out[(st + i) % total] += x * g;   // wrap so the loop is seamless
+    }
+  });
+  return out;
+}
 function midiName(m) { return NOTE_NAMES[m % 12] + (Math.floor(m / 12) - 1); }
 var PICK = { soft: { hardness: 0.2, pickPos: 0.2 }, med: { hardness: 0.55, pickPos: 0.15 }, hard: { hardness: 0.9, pickPos: 0.12 } };
 var rec = null; // {data: Float32Array (peak 1), name}
 function makeInput() {
-  var key = input.mode + '|' + (input.mode === 'note' ? input.note : input.mode === 'chord' ? input.chord : (rec ? rec.name + rec.data.length : 'none')) + '|' + input.level + '|' + input.pickup + '|' + input.pick;
+  var key = input.mode + '|' + (input.mode === 'note' ? input.note : input.mode === 'chord' ? input.chord : input.mode === 'riff' ? input.riff : (rec ? rec.name + rec.data.length : 'none')) + '|' + input.level + '|' + input.pickup + '|' + input.pick;
   if (key === inputKey && inputSig) return inputSig;
   var f;
   if (input.mode === 'rec') {
     if (rec) { f = new Float32Array(rec.data.length); for (var i = 0; i < f.length; i++) f[i] = rec.data[i] * input.level; }
     else f = new Float32Array(Math.round(FS * 0.5));
+  } else if (input.mode === 'riff' || input.mode === 'live') {
+    var pr = PICK[input.pick] || PICK.med;
+    f = renderRiff(input.riff, { level: input.level, hardness: pr.hardness, pickPos: pr.pickPos, pickup: input.pickup });
   } else {
     var notes = input.mode === 'note' ? [input.note] : CHORDS[input.chord];
     var pk = PICK[input.pick] || PICK.med;
@@ -778,7 +829,11 @@ function loadRecording(file) {
 // ---------- simulation ----------
 var workerURL = URL.createObjectURL(new Blob([$('simsrc').textContent], { type: 'text/javascript' }));
 var worker = null, simId = 0, simTimer = null;
-function scheduleSim(ms) { sim.stale = true; clearTimeout(simTimer); simTimer = setTimeout(runSim, ms == null ? 250 : ms); }
+function scheduleSim(ms) {
+  sim.stale = true; clearTimeout(simTimer);
+  if (RT && RT.on && RT.kind === 'stream') { rtNotify(); return; } // the live engine picks up changes itself; solve the scope later
+  simTimer = setTimeout(runSim, ms == null ? 250 : ms);
+}
 function setStatus(txt, prog) {
   $('statusTxt').textContent = txt;
   $('prog').style.display = prog == null ? 'none' : 'block';
@@ -818,6 +873,7 @@ function runSim() {
     setStatus('Solved in ' + (r.ms / 1000).toFixed(2) + ' s');
     render(); renderSide(); drawScope();
     if (pendingPlay) { var w = pendingPlay; pendingPlay = null; play(w); }
+    if (RT && RT.on && RT.kind === 'prerender') { pendingLoop = false; rtSwapLoop(); }
   };
   worker.postMessage(job);
 }
@@ -828,10 +884,11 @@ function drawScope() {
   var dpr = window.devicePixelRatio || 1, W = scope.clientWidth, H = scope.clientHeight;
   if (scope.width !== Math.round(W * dpr) || scope.height !== Math.round(H * dpr)) { scope.width = Math.round(W * dpr); scope.height = Math.round(H * dpr); }
   var c = sctx; c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
-  var r = sim.result, inp = inputSig;
-  var probeNet = probe != null && r ? r.pinNet[probe] : null;
-  var lanes = [{ name: 'INPUT · guitar', color: '#8fb8ff', data: inp, ac: true }];
-  lanes.push({ name: 'OUTPUT · to amp', color: '#ff9a5c', data: r ? r.out : null, ac: true, dc: r ? r.outDC : 0 });
+  var r = sim.result, inp = inputSig, liveSnap = RT && RT.on && RT.kind === 'stream' && RT.snap;
+  var probeNet = probe != null && r && !liveSnap ? r.pinNet[probe] : null;
+  var lanes = [{ name: liveSnap ? 'INPUT · ' + (RT.live ? 'live guitar' : 'loop') + ' (real time)' : 'INPUT · guitar', color: '#8fb8ff', data: liveSnap ? RT.snap.inp : inp, ac: true }];
+  if (liveSnap) { lanes.push({ name: 'OUTPUT · to amp (' + (RT.bypass ? 'bypassed' : 'level-matched') + ')', color: '#ff9a5c', data: RT.snap.out, ac: true, dc: 0 }); inp = RT.snap.inp; }
+  else lanes.push({ name: 'OUTPUT · to amp', color: '#ff9a5c', data: r ? r.out : null, ac: true, dc: r ? r.outDC : 0 });
   if (probeNet != null && r) {
     var pd = new Float32Array(r.steps); for (var i = 0; i < r.steps; i++) pd[i] = r.data[i * r.rec + probeNet];
     lanes.push({ name: 'PROBE · ' + probeLabel(probe), color: '#c39bff', data: pd, ac: false });
@@ -840,7 +897,11 @@ function drawScope() {
   var padL = 74, padB = 16, lh = (H - padB) / lanes.length;
   var win = +$('winSel').value, total = inp ? inp.length : Math.round(FS * DUR);
   var s0, s1;
-  if (!win) { s0 = 0; s1 = total; }
+  if (liveSnap) {
+    var srt = actx ? actx.sampleRate : FS, ln2 = Math.min(total, Math.round((win || 80) / 1000 * srt));
+    var st2 = total - ln2 - 1; for (var k2 = total - ln2 - 1; k2 > Math.max(0, total - ln2 - 1200); k2--) if (inp[k2] <= 0 && inp[k2 + 1] > 0) { st2 = k2; break; }
+    s0 = Math.max(0, st2); s1 = s0 + ln2;
+  } else if (!win) { s0 = 0; s1 = total; }
   else {
     var at = Math.round(+$('posSl').value / 1000 * FS), len = Math.round(win / 1000 * FS);
     // trigger: first rising zero-crossing of input after "at"
@@ -890,13 +951,14 @@ function drawScope() {
   // time axis
   c.fillStyle = '#6b717c'; c.font = '10px ui-monospace,Menlo,monospace';
   var tms0 = s0 / FS * 1000, tms1 = s1 / FS * 1000;
+  if (liveSnap) { tms1 = (s1 - s0) / (actx ? actx.sampleRate : FS) * 1000; tms0 = 0; }
   for (var t = 0; t <= 4; t++) {
     var tv = tms0 + (tms1 - tms0) * t / 4, tx = padL + pw * t / 4;
     c.textAlign = t === 0 ? 'left' : t === 4 ? 'right' : 'center';
     c.fillText(tv >= 1000 ? (tv / 1000).toFixed(2) + ' s' : tv.toFixed(tv < 100 ? 1 : 0) + ' ms', tx, H - 4);
   }
   c.textAlign = 'left';
-  if (playMark != null) { var px = padL + (playMark - s0) / (s1 - s0) * pw; if (px >= padL && px <= padL + pw) { c.strokeStyle = 'rgba(255,255,255,.5)'; c.beginPath(); c.moveTo(px, 0); c.lineTo(px, H - padB); c.stroke(); } }
+  if (playMark != null && !liveSnap) { var px = padL + (playMark - s0) / (s1 - s0) * pw; if (px >= padL && px <= padL + pw) { c.strokeStyle = 'rgba(255,255,255,.5)'; c.beginPath(); c.moveTo(px, 0); c.lineTo(px, H - padB); c.stroke(); } }
 }
 function probeLabel(key) {
   var b = blkOfPin(key);
@@ -947,7 +1009,8 @@ function play(which) {
 }
 function playInner(which) {
   var a = getAudio(); if (!a) return;
-  if (which === 'fx' && (!sim.result || sim.stale || worker)) {
+  var streaming = RT.on || $('loopChk').checked || input.mode === 'live';
+  if (which === 'fx' && !streaming && (!sim.result || sim.stale || worker)) {
     if (sim.nl && sim.nl.errors.length) { flashMsg(); audioProblem('The circuit has a problem (see Circuit check), so there’s nothing to play yet.'); return; }
     pendingPlay = 'fx'; setStatus('Solving your latest change, will play when ready…'); if (!worker) scheduleSim(0); return;
   }
@@ -961,9 +1024,7 @@ function playInner(which) {
   }
   startPlayback(which);
 }
-function startPlayback(which) {
-  if (curSrc) { try { curSrc.stop(); } catch (e) { } curSrc = null; }
-  var src = which === 'fx' ? sim.result.out : makeInput();
+function prepBuffer(src) {
   var n = src.length, buf = actx.createBuffer(1, n, FS), ch = buf.getChannelData(0);
   // DC block
   var mean = 0, i; for (i = 0; i < Math.min(n, 4000); i++) mean += src[i]; mean /= Math.min(n, 4000);
@@ -972,18 +1033,18 @@ function startPlayback(which) {
   var gain;
   if ($('matchChk').checked) { var rr = rms(ch, 0) || 1e-6; gain = 0.09 / rr; }
   else gain = 0.35; // 1 V into amp ≈ 0.35 full scale
-  for (i = 0; i < n; i++) { var v = ch[i] * gain; ch[i] = v > 1 ? 1 : v < -1 ? -1 : v; }
+  for (i = 0; i < n; i++) { var v = ch[i] * gain, av = v < 0 ? -v : v; if (av > 0.7) v = (v < 0 ? -1 : 1) * (0.7 + 0.3 * Math.tanh((av - 0.7) / 0.3)); ch[i] = v; }
+  return buf;
+}
+function startPlayback(which) {
+  if (RT.on) { if (RT.kind === 'stream' || RT.kind === 'prerender') { rtSetBypass(which === 'clean'); return; } }
+  if ($('loopChk').checked || input.mode === 'live') { rtStart(which); return; }
+  if (curSrc) { try { curSrc.stop(); } catch (e) { } curSrc = null; }
+  var src = which === 'fx' ? sim.result.out : makeInput();
+  var n = src.length, buf = prepBuffer(src);
   var s = actx.createBufferSource(); s.buffer = buf;
-  var node = s;
-  if ($('cabChk').checked) {
-    var hp = actx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 85; hp.Q.value = 0.7;
-    var pkf = actx.createBiquadFilter(); pkf.type = 'peaking'; pkf.frequency.value = 1800; pkf.gain.value = 3; pkf.Q.value = 0.9;
-    var lp1 = actx.createBiquadFilter(); lp1.type = 'lowpass'; lp1.frequency.value = 4200; lp1.Q.value = 0.8;
-    var lp2 = actx.createBiquadFilter(); lp2.type = 'lowpass'; lp2.frequency.value = 6000; lp2.Q.value = 0.6;
-    node.connect(hp); hp.connect(pkf); pkf.connect(lp1); lp1.connect(lp2); node = lp2;
-  }
-  var gn = actx.createGain(); gn.gain.value = +$('volSl').value; node.connect(gn); gn.connect(actx.destination);
-  s.start(); curSrc = s;
+  var chain = outChain(actx); s.connect(chain.input);
+  s.start(); curSrc = s; rtButtons();
   setStatus(which === 'fx' ? 'Playing pedal…' : 'Playing clean guitar…');
   var t0 = actx.currentTime;
   cancelAnimationFrame(playRAF);
@@ -992,17 +1053,20 @@ function startPlayback(which) {
     if (t > n / FS || curSrc !== s) { playMark = null; drawScope(); return; }
     playMark = t * FS; drawScope(); playRAF = requestAnimationFrame(tick);
   })();
-  s.onended = function () { if (curSrc === s) curSrc = null; };
+  s.onended = function () { if (curSrc === s) { curSrc = null; rtButtons(); } };
 }
 function flashMsg() { var c = $('msgs').parentNode; c.style.borderColor = 'var(--err)'; setTimeout(function () { c.style.borderColor = ''; }, 900); }
 $('playFx').addEventListener('click', function () { play('fx'); });
 $('playClean').addEventListener('click', function () { play('clean'); });
 
+/*RTUI*/
 // ---------- play controls ----------
 function buildNoteSel() {
   var s = $('noteSel'), h = '';
   if (input.mode === 'note') {
     for (var m = 40; m <= 76; m++) h += '<option value="' + m + '"' + (m === input.note ? ' selected' : '') + '>' + midiName(m) + (OPEN[m] ? ' · ' + OPEN[m] : '') + ' (' + (440 * Math.pow(2, (m - 69) / 12)).toFixed(0) + ' Hz)</option>';
+  } else if (input.mode === 'riff') {
+    RIFF_NAMES.forEach(function (k) { h += '<option' + (k === input.riff ? ' selected' : '') + '>' + k + '</option>'; });
   } else {
     Object.keys(CHORDS).forEach(function (k) { h += '<option' + (k === input.chord ? ' selected' : '') + '>' + k + '</option>'; });
   }
@@ -1010,13 +1074,17 @@ function buildNoteSel() {
 }
 $('modeSeg').addEventListener('click', function (ev) {
   var b = ev.target.closest('button'); if (!b) return;
+  var was = input.mode;
   input.mode = b.dataset.m;
+  if (RT.on && (was === 'live') !== (input.mode === 'live')) rtStop();
   Array.prototype.forEach.call(this.children, function (x) { x.classList.toggle('on', x === b); });
-  var isRec = input.mode === 'rec';
-  document.querySelectorAll('.synthOnly').forEach(function (e) { e.style.display = isRec ? 'none' : ''; });
+  var isRec = input.mode === 'rec', isLive = input.mode === 'live';
+  document.querySelectorAll('.synthOnly').forEach(function (e) { e.style.display = isRec || isLive ? 'none' : ''; });
   document.querySelector('.recOnly').style.display = isRec ? '' : 'none';
-  $('levelLbl').textContent = isRec ? 'Input level' : 'Pick strength';
-  if (!isRec) buildNoteSel();
+  document.querySelector('.liveOnly').style.display = isLive ? '' : 'none';
+  $('loopRow').style.display = isLive ? 'none' : '';
+  $('levelLbl').textContent = isRec || isLive ? 'Input level' : 'Pick strength';
+  if (!isRec && !isLive) buildNoteSel();
   inputChanged();
 });
 $('pickupSel').addEventListener('change', function () { input.pickup = this.value; inputChanged(); });
@@ -1028,10 +1096,10 @@ $('pickSeg').addEventListener('click', function (ev) {
 });
 $('recBtn').addEventListener('click', function () { $('recFile').click(); });
 $('recFile').addEventListener('change', function () { var f = this.files[0]; if (f) loadRecording(f); this.value = ''; });
-$('noteSel').addEventListener('change', function () { if (input.mode === 'note') input.note = +this.value; else input.chord = this.value; inputChanged(); });
-$('levelSl').addEventListener('input', function () { input.level = +this.value; $('levelTxt').textContent = input.level.toFixed(2) + ' V'; });
-$('levelSl').addEventListener('change', inputChanged);
-function inputChanged() { makeInput(); sim.result = null; drawScope(); scheduleSim(50); }
+$('noteSel').addEventListener('change', function () { if (input.mode === 'note') input.note = +this.value; else if (input.mode === 'riff') input.riff = this.value; else input.chord = this.value; inputChanged(); });
+$('levelSl').addEventListener('input', function () { input.level = +this.value; $('levelTxt').textContent = input.level.toFixed(2) + ' V'; if (RT.on && RT.live) rtInputChanged(); });
+$('levelSl').addEventListener('change', function () { if (input.mode !== 'live') inputChanged(); });
+function inputChanged() { makeInput(); sim.result = null; drawScope(); scheduleSim(50); if (RT) rtInputChanged(); }
 
 // ---------- header ----------
 (function () {
@@ -1040,12 +1108,18 @@ function inputChanged() { makeInput(); sim.result = null; drawScope(); scheduleS
   h += '</optgroup>';
   $('exSel').innerHTML = h;
 })();
-$('exLoad').addEventListener('click', function () {
+function loadExample() {
   var v = $('exSel').value; pushUndo();
-  if (v.indexOf('B:') === 0) loadCircuit(buildPreset(BLOCK_PRESETS[v.slice(2)]), true);
+  var isBlocks = v.indexOf('B:') === 0;
+  if (!isBlocks && mode === 'blocks') setMode('schematic');   // schematic examples are drawn as schematics
+  if (isBlocks && mode === 'schematic') setMode('blocks');     // block designs open in Blocks view
+  if (isBlocks) loadCircuit(buildPreset(BLOCK_PRESETS[v.slice(2)]), true);
   else loadCircuit(expandExample(EXAMPLES[v]), true);
   current.id = null; current.name = $('exSel').selectedOptions[0].textContent.replace(' (starter)', ''); current.dirty = false; showDocName(); persist();
-});
+  if (!(RT && RT.on)) setStatus('Loaded “' + current.name + '” (Undo brings back what you had)');
+}
+$('exSel').addEventListener('change', loadExample);
+$('exLoad').addEventListener('click', loadExample);
 document.querySelectorAll('#modeSw button').forEach(function (b) { b.addEventListener('click', function () { setMode(b.dataset.mode); }); });
 $('undoBtn').addEventListener('click', undo);
 $('redoBtn').addEventListener('click', redo);
@@ -1083,5 +1157,5 @@ if (saved) {
   } catch (e) { }
 }
 // expose for testing
-window.__pb = { get sim() { return sim; }, get circuit() { return circuit; }, play: play, setMode: setMode, get mode() { return mode; } };
+window.__pb = { get sim() { return sim; }, get circuit() { return circuit; }, play: play, setMode: setMode, get mode() { return mode; }, get rt() { return RT; }, changed: function () { changed(); }, tap: function () { if (!RT.chain) return null; if (!RT.an) { RT.an = actx.createAnalyser(); RT.an.fftSize = 8192; } RT.chain.vol.connect(RT.an); var d = new Float32Array(8192); RT.an.getFloatTimeDomainData(d); var s = 0; for (var i = 0; i < d.length; i++) s += d[i] * d[i]; return Math.sqrt(s / d.length); } };
 })();

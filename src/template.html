@@ -137,6 +137,8 @@ button.mini{padding:2px 9px;font-size:11px;letter-spacing:0;text-transform:none;
 .seg button.on{background:var(--accent);color:#1a1006;font-weight:600}
 .play{display:flex;gap:6px;margin-top:8px}
 .play button{flex:1;padding:8px 6px}
+.play button.on{outline:2px solid var(--accent);outline-offset:1px}
+.play #stopBtn{flex:0 0 40px}
 .chk{display:flex;align-items:center;gap:6px;color:var(--dim);font-size:12px;cursor:pointer}
 .knob{margin:6px 0 10px}
 .kgrp{font-size:11px;font-weight:700;color:var(--dim);margin:10px 0 2px;padding-top:6px;border-top:1px solid var(--line)}
@@ -202,7 +204,7 @@ details.more{margin-top:6px}details.more summary{cursor:pointer;color:var(--dim)
     <div class="brand"><span class="led"></span>PEDAL BENCH</div><span id="docName" title="Current design">Untitled design</span>
     <span class="sep"></span>
     <select id="exSel" title="Example circuits"></select>
-    <button id="exLoad">Load</button>
+    <button id="exLoad" title="Load this example again (resets any changes you made to it)">Reload</button>
     <span class="sep"></span>
     <button id="undoBtn" title="Undo (Ctrl+Z)">↶ Undo</button>
     <button id="redoBtn" title="Redo (Ctrl+Shift+Z)">↷ Redo</button>
@@ -261,7 +263,8 @@ details.more{margin-top:6px}details.more summary{cursor:pointer;color:var(--dim)
   <aside id="side">
     <div class="card">
       <h3>Play</h3>
-      <div class="row"><div class="seg" id="modeSeg"><button data-m="note" class="on">Note</button><button data-m="chord">Chord</button><button data-m="rec" title="Use your own clean guitar recording">My recording</button></div></div>
+      <div class="row"><div class="seg" id="modeSeg"><button data-m="note" class="on">Note</button><button data-m="chord">Chord</button><button data-m="riff" title="Short loops: chugs, licks, arpeggios, stabs">Riff</button><button data-m="rec" title="Use your own clean guitar recording">File</button><button data-m="live" title="Plug in your guitar (audio interface or mic) and play through the pedal">🎸 Live</button></div></div>
+      <div class="row liveOnly" style="display:none"><div class="note">Plays your guitar through the pedal in real time. Use an audio interface (or the mic) and headphones. Turn knobs while you play.</div></div>
       <div class="row synthOnly"><select id="noteSel" style="flex:1"></select></div>
       <div class="row synthOnly"><label>Pickup</label><select id="pickupSel" style="flex:1"><option value="bridge-hb">Bridge humbucker</option><option value="neck-hb">Neck humbucker</option><option value="bridge-sc">Bridge single-coil</option><option value="neck-sc">Neck single-coil</option></select></div>
       <div class="row synthOnly"><label>Picking</label><div class="seg" id="pickSeg"><button data-h="soft">Soft</button><button data-h="med" class="on">Medium</button><button data-h="hard">Hard</button></div></div>
@@ -270,11 +273,12 @@ details.more{margin-top:6px}details.more summary{cursor:pointer;color:var(--dim)
         <div class="note" id="recInfo">Load a clean, dry (DI) guitar recording, plugged straight into an interface with no amp or effects. Up to 4 seconds are used.</div>
       </div>
       <div class="row"><label id="levelLbl">Pick strength</label><input type="range" id="levelSl" min="0.05" max="1" step="0.01" value="0.2"><span class="val" id="levelTxt">0.20 V</span></div>
-      <div class="play"><button id="playClean">▶ Clean guitar</button><button class="primary" id="playFx">▶ Play pedal</button></div>
+      <div class="play"><button id="playClean">▶ Clean guitar</button><button class="primary" id="playFx">▶ Play pedal</button><button id="stopBtn" style="display:none" title="Stop">■</button></div>
+      <div class="row" id="loopRow"><label class="chk" title="Keeps playing so you can turn knobs and hear the change straight away. Press Clean guitar / Play pedal to switch between them."><input type="checkbox" id="loopChk" checked> Loop &amp; tweak live</label></div>
       <div class="row" style="margin-top:10px"><label>Volume</label><input type="range" id="volSl" min="0" max="1" step="0.01" value="0.6"></div>
       <div class="row" style="flex-wrap:wrap;gap:12px">
         <label class="chk" title="Filters the sound like a guitar speaker so distortion isn't harsh"><input type="checkbox" id="cabChk" checked> Speaker sound</label>
-        <label class="chk" title="Plays pedal and clean guitar at the same loudness so you hear tone, not level"><input type="checkbox" id="matchChk" checked> Match loudness</label>
+        <label class="chk" title="Plays pedal and clean guitar at the same loudness so you hear tone, not level"><input type="checkbox" id="matchChk"> Match loudness</label>
       </div>
     </div>
     <div class="card" id="knobCard"><h3>Knobs &amp; switches <button id="resetKnobs" class="mini" title="Put every knob and switch back to its starting position">Reset all</button></h3><div id="knobs"></div><datalist id="detent5"><option value="5"></option></datalist></div>

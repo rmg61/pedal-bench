@@ -137,6 +137,8 @@ button.mini{padding:2px 9px;font-size:11px;letter-spacing:0;text-transform:none;
 .seg button.on{background:var(--accent);color:#1a1006;font-weight:600}
 .play{display:flex;gap:6px;margin-top:8px}
 .play button{flex:1;padding:8px 6px}
+.play button.on{outline:2px solid var(--accent);outline-offset:1px}
+.play #stopBtn{flex:0 0 40px}
 .chk{display:flex;align-items:center;gap:6px;color:var(--dim);font-size:12px;cursor:pointer}
 .knob{margin:6px 0 10px}
 .kgrp{font-size:11px;font-weight:700;color:var(--dim);margin:10px 0 2px;padding-top:6px;border-top:1px solid var(--line)}
@@ -202,7 +204,7 @@ details.more{margin-top:6px}details.more summary{cursor:pointer;color:var(--dim)
     <div class="brand"><span class="led"></span>PEDAL BENCH</div><span id="docName" title="Current design">Untitled design</span>
     <span class="sep"></span>
     <select id="exSel" title="Example circuits"></select>
-    <button id="exLoad">Load</button>
+    <button id="exLoad" title="Load this example again (resets any changes you made to it)">Reload</button>
     <span class="sep"></span>
     <button id="undoBtn" title="Undo (Ctrl+Z)">↶ Undo</button>
     <button id="redoBtn" title="Redo (Ctrl+Shift+Z)">↷ Redo</button>
@@ -261,7 +263,8 @@ details.more{margin-top:6px}details.more summary{cursor:pointer;color:var(--dim)
   <aside id="side">
     <div class="card">
       <h3>Play</h3>
-      <div class="row"><div class="seg" id="modeSeg"><button data-m="note" class="on">Note</button><button data-m="chord">Chord</button><button data-m="rec" title="Use your own clean guitar recording">My recording</button></div></div>
+      <div class="row"><div class="seg" id="modeSeg"><button data-m="note" class="on">Note</button><button data-m="chord">Chord</button><button data-m="riff" title="Short loops: chugs, licks, arpeggios, stabs">Riff</button><button data-m="rec" title="Use your own clean guitar recording">File</button><button data-m="live" title="Plug in your guitar (audio interface or mic) and play through the pedal">🎸 Live</button></div></div>
+      <div class="row liveOnly" style="display:none"><div class="note">Plays your guitar through the pedal in real time. Use an audio interface (or the mic) and headphones. Turn knobs while you play.</div></div>
       <div class="row synthOnly"><select id="noteSel" style="flex:1"></select></div>
       <div class="row synthOnly"><label>Pickup</label><select id="pickupSel" style="flex:1"><option value="bridge-hb">Bridge humbucker</option><option value="neck-hb">Neck humbucker</option><option value="bridge-sc">Bridge single-coil</option><option value="neck-sc">Neck single-coil</option></select></div>
       <div class="row synthOnly"><label>Picking</label><div class="seg" id="pickSeg"><button data-h="soft">Soft</button><button data-h="med" class="on">Medium</button><button data-h="hard">Hard</button></div></div>
@@ -270,11 +273,12 @@ details.more{margin-top:6px}details.more summary{cursor:pointer;color:var(--dim)
         <div class="note" id="recInfo">Load a clean, dry (DI) guitar recording, plugged straight into an interface with no amp or effects. Up to 4 seconds are used.</div>
       </div>
       <div class="row"><label id="levelLbl">Pick strength</label><input type="range" id="levelSl" min="0.05" max="1" step="0.01" value="0.2"><span class="val" id="levelTxt">0.20 V</span></div>
-      <div class="play"><button id="playClean">▶ Clean guitar</button><button class="primary" id="playFx">▶ Play pedal</button></div>
+      <div class="play"><button id="playClean">▶ Clean guitar</button><button class="primary" id="playFx">▶ Play pedal</button><button id="stopBtn" style="display:none" title="Stop">■</button></div>
+      <div class="row" id="loopRow"><label class="chk" title="Keeps playing so you can turn knobs and hear the change straight away. Press Clean guitar / Play pedal to switch between them."><input type="checkbox" id="loopChk" checked> Loop &amp; tweak live</label></div>
       <div class="row" style="margin-top:10px"><label>Volume</label><input type="range" id="volSl" min="0" max="1" step="0.01" value="0.6"></div>
       <div class="row" style="flex-wrap:wrap;gap:12px">
         <label class="chk" title="Filters the sound like a guitar speaker so distortion isn't harsh"><input type="checkbox" id="cabChk" checked> Speaker sound</label>
-        <label class="chk" title="Plays pedal and clean guitar at the same loudness so you hear tone, not level"><input type="checkbox" id="matchChk" checked> Match loudness</label>
+        <label class="chk" title="Plays pedal and clean guitar at the same loudness so you hear tone, not level"><input type="checkbox" id="matchChk"> Match loudness</label>
       </div>
     </div>
     <div class="card" id="knobCard"><h3>Knobs &amp; switches <button id="resetKnobs" class="mini" title="Put every knob and switch back to its starting position">Reset all</button></h3><div id="knobs"></div><datalist id="detent5"><option value="5"></option></datalist></div>
@@ -439,19 +443,21 @@ function makeEngine(job) {
   var gminNode = 1e-12;
 
   // per-element dynamic history
-  var caps = [], inds = [], dlys = [], lfos = [];
+  var caps = [], inds = [], dlys = [], lfos = [], envs = [];
   for (i = 0; i < els.length; i++) {
     if (els[i].t === 'C') { els[i].v1 = 0; els[i].v2 = 0; caps.push(els[i]); }
     if (els[i].t === 'L') { els[i].i1 = 0; els[i].i2 = 0; els[i].v = 0; inds.push(els[i]); }
     if (els[i].t === 'DSP') { dspInit(els[i], fs); dlys.push(els[i]); }
     if (els[i].t === 'LFO') { els[i].go = 1 / 1000; els[i].v = els[i].lo; lfos.push(els[i]); }
+    if (els[i].t === 'ENV') { els[i].go = 1 / 1000; els[i].v = 0; els[i].env = 0; els[i].dcm = 0; envs.push(els[i]); }
   }
 
   function addA(r, c, val) {
     var ri = idx[r]; if (ri < 0) return;
     var ci = idx[c];
-    if (ci < 0) b[ri] -= val * V[c]; else A[ri * M + ci] += val;
+    if (ci < 0) b[ri] -= val * V[c]; else if (!rhsOnly) { A[ri * M + ci] += val; if (patMark) patMark[ri * M + ci] = 1; }
   }
+  var patMark = null, rhsOnly = false, linKey = -1;
   function addB(r, val) { var ri = idx[r]; if (ri >= 0) b[ri] += val; }
   function stampG(a, bb, g) { addA(a, a, g); addA(bb, bb, g); addA(a, bb, -g); addA(bb, a, -g); }
   function stampIeq(a, bb, ieq) { addB(a, -ieq); addB(bb, ieq); }
@@ -461,6 +467,27 @@ function makeEngine(job) {
   var NL_TYPES = { D: 1, Q: 1, J: 1, Ux: 1, VCR: 1 };
   var linEls = els.filter(function (e) { return !NL_TYPES[e.t]; }), nlEls = els.filter(function (e) { return NL_TYPES[e.t]; });
   var Alin = new Float64Array(M * M), blin = new Float64Array(M);
+  // unknowns whose voltage sets a nonlinear part's operating point: only these decide convergence in the fast path
+  var nlMark = new Uint8Array(M);
+  nlEls.forEach(function (e) { ['a', 'b', 'c', 'k', 'e', 'd', 'g', 's', 'p', 'n', 'o', 'x'].forEach(function (key) { var nd = e[key]; if (typeof nd === 'number' && nd >= 0 && nd < N && idx[nd] >= 0) nlMark[idx[nd]] = 1; }); });
+  // change of node voltage between the linearisation point (V) and the new solution (sol)
+  function dV(nd) { var i = idx[nd]; return i < 0 ? 0 : sol[i] - V[nd]; }
+  // fast-path convergence: every nonlinear part's controlling voltages moved less than its tolerance,
+  // so its linearisation error is negligible (well under -80 dB)
+  var JTOL = 2e-4;
+  function nlSettled() {
+    for (var q = 0; q < nlEls.length; q++) {
+      var e = nlEls[q];
+      switch (e.t) {
+        case 'D': if (Math.abs(dV(e.a) - dV(e.k)) > JTOL) return false; break;
+        case 'Q': { var db = dV(e.b); if (Math.abs(db - dV(e.e)) > JTOL || Math.abs(db - dV(e.c)) > JTOL) return false; break; }
+        case 'J': { var dg = dV(e.g); if (Math.abs(dg - dV(e.s)) > JTOL || Math.abs(dg - dV(e.d)) > JTOL * 5) return false; break; }
+        case 'Ux': if (Math.abs(dV(e.p) - dV(e.n)) * e.gm / e.imax > 3e-3 || Math.abs(dV(e.x)) > 3e-3) return false; break;
+        case 'VCR': if (Math.abs(dV(e.c)) > JTOL || Math.abs(dV(e.a) - dV(e.b)) > 3e-3) return false; break;
+      }
+    }
+    return true;
+  }
   // full assembly (used for DC and sub-steps)
   function assemble(mode, h, srcScale) {
     A.fill(0); b.fill(0); noncon = false;
@@ -469,10 +496,16 @@ function makeEngine(job) {
   }
   // fast path: linear parts once per time step, then only the nonlinear parts each Newton iteration
   function assembleLin(mode, h) {
-    A.fill(0); b.fill(0);
-    for (var u = 0; u < M; u++) A[u * M + u] += gminNode;
-    stampList(linEls, mode, h, 1);
-    Alin.set(A); blin.set(b);
+    var key = mode * 1e7 + h;
+    if (key !== linKey) {
+      A.fill(0); b.fill(0);
+      for (var u = 0; u < M; u++) A[u * M + u] += gminNode;
+      stampList(linEls, mode, h, 1);
+      Alin.set(A); blin.set(b); linKey = key;
+    } else {
+      // matrix of the linear parts is unchanged; only refresh their history/source currents
+      b.fill(0); rhsOnly = true; stampList(linEls, mode, h, 1); rhsOnly = false; blin.set(b);
+    }
   }
   function assembleNL(mode, h) {
     A.set(Alin); b.set(blin); noncon = false;
@@ -586,6 +619,7 @@ function makeEngine(job) {
         case 'Uo': addA(e.o, e.o, e.go); addA(e.o, e.x, -e.go); break;
         case 'DSP': addA(e.o, e.o, e.go); addA(e.o, e.a, -e.go * (mode === 0 ? 1 : e.dryG)); addB(e.o, e.go * (mode === 0 ? 0 : e.wet)); break;
         case 'LFO': addA(e.o, e.o, e.go); addB(e.o, e.go * (mode === 0 ? e.lo : e.v)); break;
+        case 'ENV': addA(e.o, e.o, e.go); addB(e.o, e.go * (mode === 0 ? 0 : e.v)); break;
         case 'VCR': {
           var vc = V[e.c], uu2 = (vc - e.c0) / (e.c1 - e.c0), lr = Math.log(e.rmax / e.rmin), inr = uu2 > 0 && uu2 < 1;
           uu2 = uu2 < 0 ? 0 : uu2 > 1 ? 1 : uu2;
@@ -603,8 +637,10 @@ function makeEngine(job) {
     addA(row, e.b, dbe + dbc); addA(row, e.e, -dbe); addA(row, e.c, -dbc);
     addB(row, -(I0 - dbe * vbeA - dbc * vbcA));
   }
+  var rowId = new Int32Array(M);
   function lusolve() {
-    // Gaussian elimination with partial pivoting, in place on A,b -> sol
+    // Gaussian elimination with partial pivoting, in place on A,b -> sol (rowId records the pivot rows)
+    for (var k0 = 0; k0 < M; k0++) rowId[k0] = k0;
     for (var k = 0; k < M; k++) {
       var piv = k, mx = Math.abs(A[k * M + k]);
       for (var r = k + 1; r < M; r++) { var v = Math.abs(A[r * M + k]); if (v > mx) { mx = v; piv = r; } }
@@ -612,6 +648,7 @@ function makeEngine(job) {
       if (piv !== k) {
         for (var c = k; c < M; c++) { var t = A[k * M + c]; A[k * M + c] = A[piv * M + c]; A[piv * M + c] = t; }
         var tb = b[k]; b[k] = b[piv]; b[piv] = tb;
+        var ti = rowId[k]; rowId[k] = rowId[piv]; rowId[piv] = ti;
       }
       var d = A[k * M + k], kM = k * M, nnz = 0;
       for (c = k + 1; c < M; c++) if (A[kM + c] !== 0) nzc[nnz++] = c;
@@ -630,20 +667,67 @@ function makeEngine(job) {
       sol[k] = s / A[k * M + k];
     }
   }
+  // ----- sparse LU with a fixed pivot order (re-planned only when a pivot gets weak) -----
+  var pat = null, P = null, rbOff, rbIdx, crOff, crIdx, Abak = new Float64Array(M * M), bbak = new Float64Array(M), replans = 0;
+  function collectPattern() {
+    patMark = new Uint8Array(M * M);
+    for (var u = 0; u < M; u++) patMark[u * M + u] = 1;
+    var sv = V.slice();
+    assemble(0, dt, 1); assemble(1, dt, 1); assemble(2, dt, 1);
+    V.set(sv); pat = patMark; patMark = null;
+  }
+  function plan(perm) {
+    P = Int32Array.from(perm);
+    var F = new Uint8Array(M * M), k, r, c;
+    for (k = 0; k < M; k++) for (c = 0; c < M; c++) F[k * M + c] = pat[P[k] * M + c];
+    for (k = 0; k < M; k++) for (r = k + 1; r < M; r++) if (F[r * M + k]) for (c = k + 1; c < M; c++) if (F[k * M + c]) F[r * M + c] = 1;
+    var rb = [], cr = []; rbOff = new Int32Array(M + 1); crOff = new Int32Array(M + 1);
+    for (k = 0; k < M; k++) {
+      rbOff[k] = rb.length; for (r = k + 1; r < M; r++) if (F[r * M + k]) rb.push(r);
+      crOff[k] = cr.length; for (c = k + 1; c < M; c++) if (F[k * M + c]) cr.push(c);
+    }
+    rbOff[M] = rb.length; crOff[M] = cr.length; rbIdx = Int32Array.from(rb); crIdx = Int32Array.from(cr);
+  }
+  function spSolve() {
+    var k, j, z, d, pk, pr, f;
+    for (k = 0; k < M; k++) {
+      pk = P[k] * M; d = A[pk + k];
+      if (!(Math.abs(d) > 1e-200)) return false;
+      var c0 = crOff[k], c1 = crOff[k + 1], bk = b[P[k]];
+      for (j = rbOff[k]; j < rbOff[k + 1]; j++) {
+        pr = P[rbIdx[j]] * M; f = A[pr + k];
+        if (f === 0) continue;
+        f /= d;
+        if (f > 1e3 || f < -1e3) return false;   // pivot became weak: re-plan with partial pivoting
+        for (z = c0; z < c1; z++) { var cc = crIdx[z]; A[pr + cc] -= f * A[pk + cc]; }
+        b[P[rbIdx[j]]] -= f * bk;
+      }
+    }
+    for (k = M - 1; k >= 0; k--) {
+      pk = P[k] * M; var s = b[P[k]];
+      for (z = crOff[k]; z < crOff[k + 1]; z++) s -= A[pk + crIdx[z]] * sol[crIdx[z]];
+      sol[k] = s / A[pk + k];
+    }
+    return true;
+  }
+  function lusolveFast(mode, h) {
+    if (!pat) { collectPattern(); linKey = -1; assembleLin(mode, h); assembleNL(mode, h); }
+    if (P) { if (spSolve()) return; assembleNL(mode, h); }
+    lusolve(); plan(rowId); replans++;
+  }
   function newton(mode, h, maxIt, srcScale, fast) {
     if (fast) assembleLin(mode, h);
     for (var it = 0; it < maxIt; it++) {
-      if (fast) assembleNL(mode, h); else assemble(mode, h, srcScale);
-      lusolve();
-      var conv = true;
+      if (fast) { assembleNL(mode, h); lusolveFast(mode, h); } else { assemble(mode, h, srcScale); lusolve(); }
+      var conv = fast ? nlSettled() : true;
       for (var u = 0; u < M; u++) {
         var n = unk[u], vn = sol[u];
         if (!isFinite(vn)) return false;
         var dv = vn - V[n];
-        if (Math.abs(dv) > 1e-6 + 1e-5 * Math.abs(vn)) conv = false;
+        if (!fast && Math.abs(dv) > 1e-6 + 1e-5 * Math.abs(vn)) conv = false;
         V[n] = vn;
       }
-      if (conv && !noncon && it > 0) return true;
+      if (conv && !noncon && (it > 0 || fast)) return true;
     }
     return false;
   }
@@ -692,7 +776,7 @@ function makeEngine(job) {
   }
 
   // ---------- one time step ----------
-  var Vprev = new Float64Array(N), nStep = 0, vinPrev = 0, failSteps = 0;
+  var Vprev = new Float64Array(N), Vold = new Float64Array(N), nStep = 0, vinPrev = 0, failSteps = 0;
   function commit() {
     for (var q = 0; q < caps.length; q++) { var c = caps[q]; c.v2 = c.v1; c.v1 = V[c.a] - V[c.b]; }
     for (q = 0; q < inds.length; q++) { var l = inds[q]; var inew = l.gl * (V[l.a] - V[l.b]) + l.il; l.i2 = l.i1; l.i1 = inew; }
@@ -700,8 +784,17 @@ function makeEngine(job) {
   function step(vin) {
     if (inputNet >= 0) V[inputNet] = vin;
     for (var di = 0; di < dlys.length; di++) dspPre(dlys[di]);
+    for (di = 0; di < envs.length; di++) {
+      // envelope follower: fast attack, adjustable release, soft-limited to the 0-5 V control range
+      var ev = envs[di], x = V[ev.a];
+      ev.dcm += (x - ev.dcm) * (1 - Math.exp(-2 * Math.PI * 8 * dt));
+      var rect = Math.abs(x - ev.dcm), co = rect > ev.env ? 1 - Math.exp(-dt / ev.att) : 1 - Math.exp(-dt / ev.rel);
+      ev.env += co * (rect - ev.env);
+      ev.v = 5 * Math.tanh(ev.gain * ev.env / 5);
+    }
     for (di = 0; di < lfos.length; di++) { var lf = lfos[di]; lf.ph = ((lf.ph || 0) + lf.f * dt) % 1; var tri = lf.ph < 0.5 ? lf.ph * 2 : 2 - lf.ph * 2; lf.v = lf.lo + (lf.hi - lf.lo) * tri; }
     Vprev.set(V);
+    if (nStep > 1) for (var pu = 0; pu < M; pu++) { var pn = unk[pu]; V[pn] = 2 * Vprev[pn] - Vold[pn]; } // linear predictor
     var mode = nStep === 0 ? 1 : 2;
     if (!newton(mode, dt, 60, 1, true)) {
       // retry with substeps (backward Euler)
@@ -721,11 +814,12 @@ function makeEngine(job) {
       for (var u = 0; u < M; u++) if (!isFinite(V[unk[u]])) { V.set(Vprev); break; }
     } else commit();
     for (di = 0; di < dlys.length; di++) dspPush(dlys[di], V[dlys[di].a]);
+    Vold.set(Vprev);
     vinPrev = vin; nStep++;
   }
 
   // ---------- change knob/part values in place (keeps the circuit's state) ----------
-  var NODE_KEYS = { R: ['a', 'b'], C: ['a', 'b'], L: ['a', 'b'], D: ['a', 'k'], Q: ['b', 'c', 'e', 'pol'], J: ['d', 'g', 's', 'pol'], U: ['p', 'n', 'o'], DSP: ['a', 'o'], LFO: ['o'], VCR: ['a', 'b', 'c'] };
+  var NODE_KEYS = { R: ['a', 'b'], C: ['a', 'b'], L: ['a', 'b'], D: ['a', 'k'], Q: ['b', 'c', 'e', 'pol'], J: ['d', 'g', 's', 'pol'], U: ['p', 'n', 'o'], DSP: ['a', 'o'], LFO: ['o'], ENV: ['a', 'o'], VCR: ['a', 'b', 'c'] };
   function sameShape(j2) {
     if (!j2 || j2.elements.length !== job.elements.length || j2.nNets !== job.nNets || j2.vcc !== job.vcc || j2.fixed.length !== job.fixed.length) return false;
     for (var i = 0; i < j2.elements.length; i++) {
@@ -740,6 +834,7 @@ function makeEngine(job) {
   }
   function update(j2) {
     if (!sameShape(j2)) return false;
+    linKey = -1;
     for (var i = 0; i < j2.elements.length; i++) {
       var s = j2.elements[i], e = els[elStart[i]];
       switch (s.t) {
@@ -750,6 +845,7 @@ function makeEngine(job) {
         case 'Q': e.is = s.is; e.bf = s.bf; e.br = s.br; break;
         case 'J': e.beta = s.beta; e.vto = s.vto; e.lambda = s.lambda; break;
         case 'LFO': e.f = s.f; break;
+        case 'ENV': e.gain = s.gain; e.rel = s.rel; e.att = s.att; break;
         case 'VCR': e.rmin = s.rmin; e.rmax = s.rmax; break;
         case 'DSP':
           e.mix = s.mix; if (s.fb != null) e.fb = s.fb; if (s.damp != null) e.damp = s.damp; if (s.bits != null) e.bits = s.bits; if (s.N != null) e.N = s.N;
@@ -760,7 +856,7 @@ function makeEngine(job) {
     job = j2;
     return true;
   }
-  return { dcop: dcop, step: step, update: update, V: V, warnings: warnings, M: M, nNets: job.nNets, inputNet: inputNet, fails: function () { return failSteps; } };
+  return { dcop: dcop, step: step, update: update, V: V, warnings: warnings, M: M, nNets: job.nNets, inputNet: inputNet, fails: function () { return failSteps; }, replans: function () { return replans; } };
 }
 
 function simulate(job, progress) {
@@ -780,9 +876,124 @@ function simulate(job, progress) {
   return { rec: rec, steps: steps, data: out, dcV: dcV, warnings: w, unknowns: eng.M };
 }
 
+// ================= real-time streaming (runs in the worker) =================
+// The worker owns the circuit engine; an AudioWorklet (or ScriptProcessor) owns a small ring buffer.
+// Loop mode: the worker keeps ~0.25 s of audio ahead of the player.  Live mode: the player sends
+// microphone blocks and the worker returns processed blocks as fast as it can.
+function makeRT(msg, postMain) {
+  var fs = msg.fs, port = msg.port, eng = null, job = msg.job, outNet = msg.outNet;
+  var loop = msg.loop || null, lpos = 0, live = msg.live;
+  var inScale = msg.inScale || 1, bypass = !!msg.bypass, match = msg.match !== false, cleanGain = msg.cleanGain || 0.35;
+  var produced = 0, consumed = 0, target = Math.round(0.25 * fs), CH = 512;
+  var dc = { x1: 0, y1: 0, R: 1 - 2 * Math.PI * 12 / fs };
+  // loudness matching: loops are measured over a whole pass (so echo tails and sweeps aren't squashed);
+  // live input uses a slow 3 s average that freezes while you're not playing
+  var rIn = 0, rOut = 0, g = 1, gTarget = 1, aR = 1 - Math.exp(-1 / (3 * fs)), aG = 1 - Math.exp(-1 / (0.4 * fs));
+  var sIn = 0, sOut = 0, sN = 0, havePass = false, inPk = 0;
+  var busyMs = 0, audioMs = 0, lastStat = Date.now(), underruns = 0, stopped = false, slowStrikes = 0;
+  var snapN = 4096, snapIn = new Float32Array(snapN), snapOut = new Float32Array(snapN), snapW = 0, lastSnap = 0;
+  var pending = null;
+  function build(j) {
+    var t0 = Date.now();
+    var e = makeEngine(Object.assign({}, j, { fs: fs }));
+    e.dcop();
+    // let coupling caps settle quietly for 50 ms so a rebuild doesn't thump
+    for (var i = 0; i < Math.round(0.05 * fs); i++) e.step(0);
+    busyMs += Date.now() - t0;
+    return e;
+  }
+  eng = build(job);
+  function setJob(j, oN) {
+    outNet = oN;
+    if (eng.update(Object.assign({}, j, { fs: fs }))) { job = j; return 'tweak'; }
+    job = j; eng = build(j); return 'rebuild';
+  }
+  function proc(vin) {
+    eng.step(vin);
+    var v = eng.V[outNet];
+    var y = v - dc.x1 + dc.R * dc.y1; dc.x1 = v; dc.y1 = y;
+    if (!isFinite(y)) { y = 0; dc.x1 = 0; dc.y1 = 0; }
+    if (match) {
+      if (loop) {
+        sIn += vin * vin; sOut += y * y; sN++;
+        if (!havePass) { rIn += (vin * vin - rIn) * 2e-4; rOut += (y * y - rOut) * 2e-4; if (rOut > 1e-12) gTarget = Math.sqrt(rIn / rOut); }
+        if (sN >= loop.length) { if (sOut > 1e-12) gTarget = Math.sqrt(sIn / sOut); havePass = true; sIn = sOut = 0; sN = 0; }
+      } else {
+        inPk = Math.max(Math.abs(vin), inPk * 0.99995);
+        if (Math.abs(vin) > 0.15 * inPk && inPk > 1e-3) { rIn += aR * (vin * vin - rIn); rOut += aR * (y * y - rOut); if (rOut > 1e-12) gTarget = Math.sqrt(rIn / rOut); }
+      }
+      gTarget = Math.min(Math.max(gTarget, 0.03), 30);
+    } else gTarget = 1;
+    g += aG * (gTarget - g);
+    var o = bypass ? vin * cleanGain : y * g * cleanGain;
+    // soft limiter above 0.7 full scale protects ears/speakers from runaway gain
+    var ao = o < 0 ? -o : o; if (ao > 0.7) o = (o < 0 ? -1 : 1) * (0.7 + 0.3 * Math.tanh((ao - 0.7) / 0.3));
+    snapIn[snapW] = vin; snapOut[snapW] = o; snapW = (snapW + 1) % snapN;
+    return o > 1 ? 1 : o < -1 ? -1 : o;
+  }
+  function chunk(inp) {
+    var n = inp ? inp.length : CH, out = new Float32Array(n), t0 = Date.now();
+    for (var i = 0; i < n; i++) {
+      var vin;
+      if (inp) vin = inp[i] * inScale;
+      else { vin = loop ? loop[lpos] : 0; lpos++; if (loop && lpos >= loop.length) lpos = 0; }
+      out[i] = proc(vin);
+    }
+    busyMs += Date.now() - t0; audioMs += n / fs * 1000;
+    produced += n;
+    port.postMessage(out, [out.buffer]);
+  }
+  function stats() {
+    var now = Date.now();
+    if (now - lastSnap > 120) {
+      lastSnap = now;
+      var a = new Float32Array(snapN), b = new Float32Array(snapN);
+      for (var i = 0; i < snapN; i++) { var k = (snapW + i) % snapN; a[i] = snapIn[k]; b[i] = snapOut[k]; }
+      postMain({ type: 'rt-snap', inp: a, out: b, pos: loop ? lpos / loop.length : 0 }, [a.buffer, b.buffer]);
+    }
+    if (now - lastStat > 1000) {
+      var load = audioMs > 0 ? busyMs / audioMs : 0;
+      postMain({ type: 'rt-stats', load: load, underruns: underruns });
+      if (load > 0.92) slowStrikes++; else slowStrikes = 0;
+      if (slowStrikes >= 2) postMain({ type: 'rt-slow', load: load });
+      busyMs = 0; audioMs = 0; lastStat = now;
+    }
+  }
+  port.onmessage = function (ev) {
+    var d = ev.data;
+    if (d.c) consumed += d.c;
+    if (d.u) underruns += d.u;
+    if (d.inp) { chunk(d.inp); stats(); }
+  };
+  function pump() {
+    if (stopped) return;
+    if (pending) { var p = pending; pending = null; setJob(p.job, p.outNet); }
+    if (!live) {
+      var t0 = Date.now();
+      while (produced - consumed < target && Date.now() - t0 < 20) chunk(null);
+    }
+    stats();
+    setTimeout(pump, live ? 25 : 8);
+  }
+  // prefill
+  if (!live) while (produced < target) chunk(null);
+  pump();
+  return {
+    update: function (j, oN) { pending = { job: j, outNet: oN }; },
+    _chunk: function () { chunk(null); }, // test hook
+    set: function (o) { if ('bypass' in o) bypass = o.bypass; if ('match' in o) { match = o.match; havePass = false; rIn = rOut = 0; sIn = sOut = 0; sN = 0; } if ('cleanGain' in o) cleanGain = o.cleanGain; if ('inScale' in o) inScale = o.inScale; if (o.loop) { loop = o.loop; lpos = lpos % loop.length; havePass = false; sIn = sOut = 0; sN = 0; } },
+    stop: function () { stopped = true; try { port.close(); } catch (e) { } }
+  };
+}
+
 if (typeof self !== 'undefined' && typeof window === 'undefined' && typeof module === 'undefined') {
+  var rtCur = null;
   self.onmessage = function (ev) {
     var job = ev.data;
+    if (job.type === 'rt-start') { if (rtCur) rtCur.stop(); try { rtCur = makeRT(job, function (m, tr) { self.postMessage(m, tr || []); }); self.postMessage({ type: 'rt-ready' }); } catch (err) { self.postMessage({ type: 'rt-error', message: String(err && err.message || err) }); } return; }
+    if (job.type === 'rt-update') { if (rtCur) rtCur.update(job.job, job.outNet); return; }
+    if (job.type === 'rt-set') { if (rtCur) rtCur.set(job); return; }
+    if (job.type === 'rt-stop') { if (rtCur) rtCur.stop(); rtCur = null; return; }
     try {
       var t0 = Date.now();
       var r = simulate(job, function (p) { self.postMessage({ type: 'progress', id: job.id, p: p }); });
@@ -857,6 +1068,8 @@ function fmtValue(v, unit) {
 function crushBits(k) { return Math.max(2, Math.round(16 - 1.4 * Math.max(0, Math.min(10, k)))); }
 function crushHold(k) { return Math.max(1, Math.round(Math.exp(Math.log(40) * Math.max(0, Math.min(10, k)) / 10))); }
 function revMs(t) { return 200 + 100 * Math.max(0, Math.min(10, t)); }
+function envGain(t) { return 60 * Math.pow(10, (Math.max(0, Math.min(10, t)) - 5) / 8); }
+function envRelMs(t) { return 40 * Math.pow(15, Math.max(0, Math.min(10, t)) / 10); }
 function lfoHz(t) { return 0.1 * Math.exp(Math.log(80) * Math.max(0, Math.min(10, t)) / 10); }
 function delayMs(t) { return 30 * Math.exp(Math.log(800 / 30) * Math.max(0, Math.min(10, t)) / 10); }
 function potTaper(p, taper) {
@@ -881,7 +1094,7 @@ var PINDEF = {
   pot: [[-40, 0], [0, 40], [40, 0]],
   switch: [[-40, 0], [40, 0]],
   delay: [[-40, 0], [40, 0]], crusher: [[-40, 0], [40, 0]], revreverb: [[-40, 0], [40, 0]],
-  lfo: [[40, 0]], vcr: [[-40, 0], [40, 0], [0, 40]],
+  lfo: [[40, 0]], envf: [[-40, 0], [40, 0]], vcr: [[-40, 0], [40, 0], [0, 40]],
   injack: [[40, 0]],
   outjack: [[-40, 0]],
   gnd: [[0, -20]],
@@ -893,7 +1106,7 @@ var PINNAMES = {
   npn: ['base', 'collector', 'emitter'], pnp: ['base', 'collector', 'emitter'],
   jfet: ['gate', 'drain', 'source'], opamp: ['+ input', '− input', 'output'],
   pot: ['lug 1', 'wiper (lug 2)', 'lug 3'], switch: ['1', '2'],
-  delay: ['in', 'out'], crusher: ['in', 'out'], revreverb: ['in', 'out'], lfo: ['out'], vcr: ['1', '2', 'control'], injack: ['tip'], outjack: ['tip'], gnd: ['ground'], vcc: ['+V']
+  delay: ['in', 'out'], crusher: ['in', 'out'], revreverb: ['in', 'out'], lfo: ['out'], envf: ['in', 'out'], vcr: ['1', '2', 'control'], injack: ['tip'], outjack: ['tip'], gnd: ['ground'], vcc: ['+V']
 };
 
 function xform(part, lx, ly) {
@@ -1016,6 +1229,7 @@ function buildNetlist(circuit, vcc) {
         els.push({ t: 'DSP', kind: 'revrev', a: N(p, 0), o: N(p, 1), ms: revMs(pr.time == null ? 5 : pr.time), fb: 0.7 + 0.027 * dk, damp: 0.45 - 0.025 * dk, mix: 1.5 * (pr.mix == null ? 7 : pr.mix) / 10 });
         break;
       }
+      case 'envf': els.push({ t: 'ENV', a: N(p, 0), o: N(p, 1), gain: envGain(pr.sens == null ? 5 : pr.sens), att: 0.004, rel: envRelMs(pr.decay == null ? 4 : pr.decay) / 1000 }); break;
       case 'lfo': els.push({ t: 'LFO', o: N(p, 0), f: lfoHz(pr.rate == null ? 4 : pr.rate), lo: 0, hi: 5 }); break;
       case 'vcr': els.push({ t: 'VCR', a: N(p, 0), b: N(p, 1), c: N(p, 2), rmin: parseValue(pr.rmin || '2.2k'), rmax: parseValue(pr.rmax || '47k'), c0: 0, c1: 5 }); break;
       case 'injack': nIn++; inNet = N(p, 0); break;
@@ -1084,7 +1298,7 @@ var EXAMPLES = {
       ['resistor', 'R2', 360, 100, 1, 0, { value: '4.7k' }],
       ['vcc', 'V2', 360, 40, 0, 0, {}],
       ['cap', 'C2', 440, 220, 0, 0, { value: '10n' }],
-      ['pot', 'VR2', 520, 260, 3, 0, { value: '500k', taper: 'A', pos: 6, name: 'Volume' }],
+      ['pot', 'VR2', 520, 260, 3, 0, { value: '500k', taper: 'A', pos: 3, name: 'Volume' }],
       ['gnd', 'G2', 520, 320, 0, 0, {}],
       ['outjack', 'J2', 640, 260, 0, 0, {}],
       ['pot', 'VR1', 360, 380, 1, 1, { value: '1k', taper: 'B', pos: 8, name: 'Fuzz' }],
@@ -1307,10 +1521,11 @@ var BLOCKS = {
       ['pot', 'VR1', 160, 60, 0, 0, { value: '500k', taper: 'A', pos: 5, name: 'Drive' }],
       ['diode', 'D1', 160, 20, 0, 0, { model: '1N4148' }], ['diode', 'D2', 160, -40, 2, 1, { model: '1N4148' }],
       ['resistor', 'Rg', 80, 140, 0, 0, { value: '4.7k' }], ['cap', 'Cg', 0, 100, 1, 0, { value: '47n' }], ['gnd', 'Gg', 0, 40, 2, 0, {}],
-      ['ecap', 'C2', 240, 160, 0, 0, { value: '1u' }], ['resistor', 'Rp', 320, 200, 1, 0, { value: '100k' }], ['gnd', 'Gp', 320, 260, 0, 0, {}]
+      ['ecap', 'C2', 240, 160, 0, 0, { value: '1u' }],
+      ['pot', 'VRL', 360, 260, 3, 0, { value: '100k', taper: 'A', pos: 6.6, name: 'Level' }], ['gnd', 'GL', 360, 320, 0, 0, {}]
     ],
-    wires: [['C1.1', 'U1.0'], ['C1.1', 'R1.0'], ['Cg.1', 'Rg.0'], ['R1.1', 'VA.0'], ['VR1.1', 'VR1.2'], ['VR1.2', 'U1.2'], ['D1.0', 'VR1.0'], ['D1.1', 'VR1.2'], ['D2.1', 'D1.0'], ['D2.0', 'D1.1'], ['C2.1', 'Rp.0']],
-    ports: { in: 'C1.0', out: 'Rp.0' }, knobs: [['VR1', 'Drive']], diodes: ['D1', 'D2'] }, 80, 320),
+    wires: [['C1.1', 'U1.0'], ['C1.1', 'R1.0'], ['Cg.1', 'Rg.0'], ['R1.1', 'VA.0'], ['VR1.1', 'VR1.2'], ['VR1.2', 'U1.2'], ['D1.0', 'VR1.0'], ['D1.1', 'VR1.2'], ['D2.1', 'D1.0'], ['D2.0', 'D1.1'], ['C2.1', 'VRL.2'], ['VRL.0', 'GL.0']],
+    ports: { in: 'C1.0', out: 'VRL.1' }, knobs: [['VR1', 'Drive'], ['VRL', 'Level']], diodes: ['D1', 'D2'] }, 80, 320),
 
   distortion: withVref({ name: 'Distortion', cat: 'Gain & clipping', desc: 'High-gain op-amp stage, then diodes to ground: hard, buzzy clipping.',
     parts: [
@@ -1320,10 +1535,11 @@ var BLOCKS = {
       ['cap', 'Cf', 160, 10, 0, 0, { value: '100p' }],
       ['resistor', 'Rg', 80, 140, 0, 0, { value: '4.7k' }], ['ecap', 'Cg', 0, 100, 3, 0, { value: '2.2u' }], ['gnd', 'Gg', 0, 40, 2, 0, {}],
       ['ecap', 'C2', 240, 160, 0, 0, { value: '1u' }], ['resistor', 'R6', 320, 160, 0, 0, { value: '10k' }],
-      ['diode', 'D3', 360, 200, 1, 0, { model: '1N4148' }], ['diode', 'D4', 440, 200, 3, 1, { model: '1N4148' }], ['gnd', 'Gd', 360, 260, 0, 0, {}]
+      ['diode', 'D3', 360, 200, 1, 0, { model: '1N4148' }], ['diode', 'D4', 440, 200, 3, 1, { model: '1N4148' }], ['gnd', 'Gd', 360, 260, 0, 0, {}],
+      ['pot', 'VRL', 520, 260, 3, 0, { value: '100k', taper: 'A', pos: 6.2, name: 'Level' }], ['gnd', 'GL', 520, 320, 0, 0, {}]
     ],
-    wires: [['C1.1', 'U1.0'], ['C1.1', 'R1.0'], ['Cg.0', 'Rg.0'], ['R1.1', 'VA.0'], ['VR1.1', 'VR1.2'], ['VR1.2', 'U1.2'], ['Cf.0', 'VR1.0'], ['Cf.1', 'VR1.2'], ['R6.1', 'D4.1'], ['D3.1', 'D4.0']],
-    ports: { in: 'C1.0', out: 'D4.1' }, knobs: [['VR1', 'Drive']], diodes: ['D3', 'D4'] }, 80, 320),
+    wires: [['C1.1', 'U1.0'], ['C1.1', 'R1.0'], ['Cg.0', 'Rg.0'], ['R1.1', 'VA.0'], ['VR1.1', 'VR1.2'], ['VR1.2', 'U1.2'], ['Cf.0', 'VR1.0'], ['Cf.1', 'VR1.2'], ['R6.1', 'D4.1'], ['D3.1', 'D4.0'], ['D4.1', 'VRL.2'], ['VRL.0', 'GL.0']],
+    ports: { in: 'C1.0', out: 'VRL.1' }, knobs: [['VR1', 'Drive'], ['VRL', 'Level']], diodes: ['D3', 'D4'] }, 80, 320),
 
   fuzz: { name: 'Fuzz', cat: 'Gain & clipping', desc: 'Two-transistor fuzz with feedback: thick, sputtery square-ish wave.',
     parts: [
@@ -1332,7 +1548,7 @@ var BLOCKS = {
       ['npn', 'Q2', 340, 260, 0, 0, { model: 'BC109', hfe: '200' }], ['resistor', 'R3', 360, 180, 1, 0, { value: '470' }],
       ['resistor', 'R2', 360, 100, 1, 0, { value: '4.7k' }], ['vcc', 'V2', 360, 40, 0, 0, {}],
       ['cap', 'C2', 440, 220, 0, 0, { value: '10n' }],
-      ['pot', 'VR2', 520, 260, 3, 0, { value: '500k', taper: 'A', pos: 5, name: 'Level' }], ['gnd', 'G2', 520, 320, 0, 0, {}],
+      ['pot', 'VR2', 520, 260, 3, 0, { value: '500k', taper: 'A', pos: 3, name: 'Level' }], ['gnd', 'G2', 520, 320, 0, 0, {}],
       ['pot', 'VR1', 360, 380, 1, 1, { value: '1k', taper: 'B', pos: 8, name: 'Fuzz' }], ['gnd', 'G3', 360, 440, 0, 0, {}],
       ['ecap', 'C3', 400, 420, 1, 0, { value: '22u' }], ['gnd', 'G4', 400, 480, 0, 0, {}],
       ['resistor', 'R4', 240, 440, 0, 0, { value: '100k' }]
@@ -1375,15 +1591,41 @@ var BLOCKS = {
 
   wah: withVref({ name: 'Wah (fixed)', cat: 'Filters & wah', desc: 'Resonant band-pass filter, like a wah pedal parked at one spot. Position sweeps it.',
     parts: [
-      ['cap', 'Cin', 40, 160, 0, 0, { value: '100n' }], ['resistor', 'R1', 120, 160, 0, 0, { value: '68k' }],
-      ['cap', 'C1', 200, 160, 0, 0, { value: '10n' }], ['opamp', 'U1', 280, 180, 0, 1, { model: 'TL072' }],
-      ['resistor', 'R3', 280, 100, 0, 0, { value: '150k' }], ['cap', 'C2', 240, 40, 0, 0, { value: '10n' }],
+      ['cap', 'Cin', 40, 160, 0, 0, { value: '100n' }], ['resistor', 'R1', 120, 160, 0, 0, { value: '10k' }],
+      ['cap', 'C1', 200, 160, 0, 0, { value: '12n' }], ['opamp', 'U1', 280, 180, 0, 1, { model: 'TL072' }],
+      ['resistor', 'R3', 280, 100, 0, 0, { value: '150k' }], ['cap', 'C2', 240, 40, 0, 0, { value: '12n' }],
       ['resistor', 'R2', 160, 200, 1, 0, { value: '390' }],
-      ['pot', 'VR1', 120, 240, 0, 0, { value: '10k', taper: 'C', pos: 5, name: 'Position' }], ['gnd', 'G1', 120, 300, 0, 0, {}],
+      ['pot', 'VR1', 120, 240, 0, 0, { value: '25k', taper: 'C', pos: 5, name: 'Position' }], ['gnd', 'G1', 120, 300, 0, 0, {}],
       ['ecap', 'Cout', 360, 180, 0, 0, { value: '1u' }]
     ],
     wires: [['R3.0', 'U1.1'], ['R3.1', 'U1.2'], ['C2.0', 'R1.1'], ['C2.1', 'R3.1'], ['U1.0', 'VA.0'], ['VR1.0', 'VR1.1', true]],
     ports: { in: 'Cin.0', out: 'Cout.1' }, knobs: [['VR1', 'Position']] }, 240, 280),
+
+  autowah: withVref({ name: 'Auto-wah', cat: 'Filters & wah', desc: 'The wah filter swept up and down by itself. An LFO drives a voltage-controlled resistor where the wah pedal’s Position pot would be. Rate sets how fast it rocks.',
+    parts: [
+      ['cap', 'Cin', 40, 160, 0, 0, { value: '100n' }], ['resistor', 'R1', 120, 160, 0, 0, { value: '10k' }],
+      ['cap', 'C1', 200, 160, 0, 0, { value: '12n' }], ['opamp', 'U1', 280, 180, 0, 1, { model: 'TL072' }],
+      ['resistor', 'R3', 280, 100, 0, 0, { value: '150k' }], ['cap', 'C2', 240, 40, 0, 0, { value: '12n' }],
+      ['resistor', 'R2', 160, 200, 1, 0, { value: '390' }],
+      ['vcr', 'Qw', 200, 320, 0, 0, { rmin: '100', rmax: '25k' }], ['gnd', 'Gw', 280, 380, 0, 0, {}],
+      ['lfo', 'LFO', 120, 420, 0, 0, { rate: 5, name: 'Rate' }],
+      ['ecap', 'Cout', 360, 180, 0, 0, { value: '1u' }]
+    ],
+    wires: [['R3.0', 'U1.1'], ['R3.1', 'U1.2'], ['C2.0', 'R1.1'], ['C2.1', 'R3.1'], ['U1.0', 'VA.0'], ['Qw.0', 'R2.1'], ['Qw.1', 'Gw.0'], ['Qw.2', 'LFO.0']],
+    ports: { in: 'Cin.0', out: 'Cout.1' }, knobs: [['LFO', 'Rate', 'rate']] }, 240, 280),
+
+  touchwah: withVref({ name: 'Touch wah', cat: 'Filters & wah', desc: 'Envelope filter (auto-wah that follows your picking, like a Mu-Tron or Q-Tron). An envelope follower turns how hard you pick into a control voltage that sweeps the wah filter: hit harder and it opens up, then it closes as the note fades.',
+    parts: [
+      ['cap', 'Cin', 40, 160, 0, 0, { value: '100n' }], ['resistor', 'R1', 120, 160, 0, 0, { value: '10k' }],
+      ['cap', 'C1', 200, 160, 0, 0, { value: '12n' }], ['opamp', 'U1', 280, 180, 0, 1, { model: 'TL072' }],
+      ['resistor', 'R3', 280, 100, 0, 0, { value: '150k' }], ['cap', 'C2', 240, 40, 0, 0, { value: '12n' }],
+      ['resistor', 'R2', 160, 200, 1, 0, { value: '390' }],
+      ['vcr', 'Qw', 200, 320, 0, 0, { rmin: '25k', rmax: '100' }], ['gnd', 'Gw', 280, 380, 0, 0, {}],
+      ['envf', 'ENV', 80, 420, 0, 0, { sens: 5, decay: 5, name: 'Envelope' }],
+      ['ecap', 'Cout', 360, 180, 0, 0, { value: '1u' }]
+    ],
+    wires: [['R3.0', 'U1.1'], ['R3.1', 'U1.2'], ['C2.0', 'R1.1'], ['C2.1', 'R3.1'], ['U1.0', 'VA.0'], ['Qw.0', 'R2.1'], ['Qw.1', 'Gw.0'], ['Qw.2', 'ENV.1'], ['ENV.0', 'Cin.0']],
+    ports: { in: 'Cin.0', out: 'Cout.1' }, knobs: [['ENV', 'Sensitivity', 'sens'], ['ENV', 'Decay', 'decay']] }, 240, 280),
 
   lowpass: { name: 'Treble cut', cat: 'Filters & wah', desc: 'Low-pass filter. Turn Cutoff down to darken the sound.',
     parts: [
@@ -1606,7 +1848,7 @@ var DIODE_CHOICES = [['1N4148', 'Silicon'], ['1N34A', 'Germanium'], ['LED red', 
 })();
 
 function blkNextRef(circuit, type) {
-  var pre = { resistor: 'R', cap: 'C', ecap: 'C', pot: 'VR', inductor: 'L', diode: 'D', led: 'D', npn: 'Q', pnp: 'Q', jfet: 'Q', opamp: 'U', injack: 'J', outjack: 'J', gnd: 'G', vcc: 'V', switch: 'SW', delay: 'DL', crusher: 'IC', revreverb: 'IC', lfo: 'LFO', vcr: 'OTA' }[type], mx = 0;
+  var pre = { resistor: 'R', cap: 'C', ecap: 'C', pot: 'VR', inductor: 'L', diode: 'D', led: 'D', npn: 'Q', pnp: 'Q', jfet: 'Q', opamp: 'U', injack: 'J', outjack: 'J', gnd: 'G', vcc: 'V', switch: 'SW', delay: 'DL', crusher: 'IC', revreverb: 'IC', lfo: 'LFO', envf: 'ENV', vcr: 'OTA' }[type], mx = 0;
   circuit.parts.forEach(function (p) { if (p.ref && p.ref.indexOf(pre) === 0) { var n = parseInt(p.ref.slice(pre.length), 10); if (n > mx) mx = n; } });
   return pre + (mx + 1);
 }
@@ -1620,7 +1862,7 @@ function blkInstantiate(circuit, type, bx, by, newId, bid) {
   T.parts.forEach(function (p) {
     var id = 'p' + newId();
     var props = JSON.parse(JSON.stringify(p[6]));
-    var def = {}; ['pos', 'on', 'time', 'repeats', 'mix', 'bits', 'rate', 'decay'].forEach(function (k) { if (props[k] != null) def[k] = props[k]; });
+    var def = {}; ['pos', 'on', 'time', 'repeats', 'mix', 'bits', 'rate', 'decay', 'sens'].forEach(function (k) { if (props[k] != null) def[k] = props[k]; });
     circuit.parts.push({ id: id, type: p[0], ref: blkNextRef(circuit, p[0]), x: p[2] + ox, y: p[3] + oy, rot: p[4], flip: !!p[5], props: props, blk: bid, def: def });
     map[p[1]] = id;
   });
@@ -1643,7 +1885,7 @@ function blkSig(circuit, blk) {
   Object.keys(blk.map || {}).sort().forEach(function (r) {
     var p = byId[blk.map[r]];
     if (!p || p.blk !== blk.id) { out.push(r + ':gone'); return; }
-    var pr = {}; Object.keys(p.props || {}).forEach(function (k) { if (['pos', 'name', 'on', 'time', 'repeats', 'mix', 'bits', 'rate', 'decay'].indexOf(k) < 0) pr[k] = p.props[k]; });
+    var pr = {}; Object.keys(p.props || {}).forEach(function (k) { if (['pos', 'name', 'on', 'time', 'repeats', 'mix', 'bits', 'rate', 'decay', 'sens'].indexOf(k) < 0) pr[k] = p.props[k]; });
     out.push(r + ':' + p.type + JSON.stringify(pr));
   });
   circuit.parts.forEach(function (p) { if (p.blk === blk.id && !inv[p.id]) out.push('extra:' + p.type); });
@@ -1706,6 +1948,7 @@ var BIN = [
     { key: 'crusher', type: 'crusher', name: 'Bit crusher chip', ds: 'Lo-fi digital chip (modelled)', props: { bits: 6, rate: 5, mix: 10, name: 'Crusher' } },
     { key: 'revreverb', type: 'revreverb', name: 'Reverse reverb chip', ds: 'Backwards reverb chip (modelled)', props: { time: 5, decay: 6, mix: 6, name: 'Reverse' } },
     { key: 'lfo', type: 'lfo', name: 'LFO', ds: 'Slow 0–5 V triangle wave for modulation', props: { rate: 4, name: 'Rate' } },
+    { key: 'envf', type: 'envf', name: 'Envelope follower', ds: 'Turns picking strength into 0–5 V (for touch wah)', props: { sens: 5, decay: 5, name: 'Envelope' } },
     { key: 'vcr', type: 'vcr', name: 'OTA / voltage-controlled resistor', ds: '2.2k–47k set by its control pin (0–5 V)', props: { rmin: '2.2k', rmax: '47k' } }
   ] },
   { cat: 'Connections', items: [
@@ -1716,11 +1959,11 @@ var BIN = [
     { key: 'switch', type: 'switch', name: 'Toggle switch', ds: 'On/off, e.g. clipping select', props: { on: true, name: 'Switch' } }
   ] }
 ];
-var TYPE_NAME = { resistor: 'Resistor', cap: 'Film capacitor', ecap: 'Electrolytic capacitor', pot: 'Potentiometer', inductor: 'Inductor', diode: 'Diode', led: 'LED', npn: 'NPN transistor', pnp: 'PNP transistor', jfet: 'N-channel JFET', opamp: 'Op-amp', injack: 'Input jack', outjack: 'Output jack', gnd: 'Ground', vcc: '+V supply', switch: 'Toggle switch', delay: 'Delay chip', crusher: 'Bit crusher chip', revreverb: 'Reverse reverb chip', lfo: 'LFO (low-frequency oscillator)', vcr: 'OTA / voltage-controlled resistor' };
-var REF_PREFIX = { resistor: 'R', cap: 'C', ecap: 'C', pot: 'VR', inductor: 'L', diode: 'D', led: 'D', npn: 'Q', pnp: 'Q', jfet: 'Q', opamp: 'U', injack: 'J', outjack: 'J', gnd: 'G', vcc: 'V', switch: 'SW', delay: 'DL', crusher: 'IC', revreverb: 'IC', lfo: 'LFO', vcr: 'OTA' };
+var TYPE_NAME = { resistor: 'Resistor', cap: 'Film capacitor', ecap: 'Electrolytic capacitor', pot: 'Potentiometer', inductor: 'Inductor', diode: 'Diode', led: 'LED', npn: 'NPN transistor', pnp: 'PNP transistor', jfet: 'N-channel JFET', opamp: 'Op-amp', injack: 'Input jack', outjack: 'Output jack', gnd: 'Ground', vcc: '+V supply', switch: 'Toggle switch', delay: 'Delay chip', crusher: 'Bit crusher chip', revreverb: 'Reverse reverb chip', lfo: 'LFO (low-frequency oscillator)', envf: 'Envelope follower', vcr: 'OTA / voltage-controlled resistor' };
+var REF_PREFIX = { resistor: 'R', cap: 'C', ecap: 'C', pot: 'VR', inductor: 'L', diode: 'D', led: 'D', npn: 'Q', pnp: 'Q', jfet: 'Q', opamp: 'U', injack: 'J', outjack: 'J', gnd: 'G', vcc: 'V', switch: 'SW', delay: 'DL', crusher: 'IC', revreverb: 'IC', lfo: 'LFO', envf: 'ENV', vcr: 'OTA' };
 var BBOX = { resistor: [-30, -14, 60, 28], cap: [-24, -18, 48, 36], ecap: [-24, -20, 48, 40], inductor: [-30, -12, 60, 22], diode: [-24, -14, 48, 28], led: [-24, -26, 48, 40],
   npn: [-30, -26, 56, 52], pnp: [-30, -26, 56, 52], jfet: [-30, -26, 56, 52], opamp: [-32, -36, 64, 72], pot: [-30, -14, 60, 46], switch: [-26, -20, 52, 30],
-  delay: [-30, -20, 60, 40], crusher: [-30, -20, 60, 40], revreverb: [-30, -20, 60, 40], lfo: [-26, -18, 52, 36], vcr: [-30, -14, 60, 40], injack: [-26, -16, 46, 32], outjack: [-20, -16, 46, 32], gnd: [-16, -12, 32, 28], vcc: [-16, -24, 32, 36] };
+  delay: [-30, -20, 60, 40], crusher: [-30, -20, 60, 40], revreverb: [-30, -20, 60, 40], lfo: [-26, -18, 52, 36], envf: [-30, -18, 60, 36], vcr: [-30, -14, 60, 40], injack: [-26, -16, 46, 32], outjack: [-20, -16, 46, 32], gnd: [-16, -12, 32, 28], vcc: [-16, -24, 32, 36] };
 var VALUE_PRESETS = {
   resistor: ['100', '470', '1k', '2.2k', '4.7k', '10k', '22k', '33k', '47k', '100k', '220k', '470k', '1M', '2.2M'],
   cap: ['100p', '470p', '1n', '2.2n', '4.7n', '10n', '22n', '47n', '100n', '220n', '470n', '1u'],
@@ -1734,7 +1977,8 @@ var CHIP_KNOBS = {
   delay: [['time', 'Time', 6], ['repeats', 'Repeats', 4], ['mix', 'Mix', 5]],
   crusher: [['bits', 'Bits', 6], ['rate', 'Rate', 5], ['mix', 'Mix', 10]],
   revreverb: [['time', 'Length', 5], ['decay', 'Decay', 6], ['mix', 'Level', 7]],
-  lfo: [['rate', 'Rate', 4]]
+  lfo: [['rate', 'Rate', 4]],
+  envf: [['sens', 'Sensitivity', 5], ['decay', 'Decay', 5]]
 };
 function knobText(type, prop, v) {
   v = v == null ? 5 : +v;
@@ -1742,6 +1986,7 @@ function knobText(type, prop, v) {
   if (type === 'revreverb' && prop === 'time') return Math.round(revMs(v)) + ' ms';
   if (type === 'crusher' && prop === 'bits') return crushBits(v) + ' bit';
   if (type === 'crusher' && prop === 'rate') { var k = 44.1 / crushHold(v); return (k >= 10 ? k.toFixed(0) : k.toFixed(1)) + ' kHz'; }
+  if (type === 'envf' && prop === 'decay') return Math.round(envRelMs(v)) + ' ms';
   if (type === 'lfo' && prop === 'rate') { var hz = lfoHz(v); return (hz < 1 ? hz.toFixed(2) : hz.toFixed(1)) + ' Hz'; }
   return v.toFixed(1);
 }
@@ -1774,6 +2019,7 @@ function symbol(p) {
     case 'crusher': return '<rect class="jackbody" x="-28" y="-18" width="56" height="36" rx="4"/><path class="sym" d="M-40 0H-28M28 0H40"/><path class="sym" style="stroke-width:1.5" d="M-18 8v-4h6v-6h6v-6h6v6h6v6h6v4"/>';
     case 'revreverb': return '<rect class="jackbody" x="-28" y="-18" width="56" height="36" rx="4"/><path class="sym" d="M-40 0H-28M28 0H40"/><path class="sym" style="stroke-width:1.5" d="M18 8v-4M12 8v-7M6 8v-10M0 8v-13M-6 8v-16M-12 8v-10"/>';
     case 'lfo': return '<circle class="jackbody" cx="0" cy="0" r="17"/><path class="sym" d="M17 0H40"/><path class="sym" style="stroke-width:1.5" d="M-11 4L-5.5 -6L0 4L5.5 -6L11 4"/>';
+    case 'envf': return '<rect class="body" x="-24" y="-16" width="48" height="32" rx="4"/><path class="sym" d="M-40 0H-24M24 0H40"/><path class="sym" style="stroke-width:1.5" d="M-15 8L-10 -8L-6 2L-2 -3L3 8L14 8"/>';
     case 'vcr': return '<path class="sym" d="M-40 0H-24L-20 -8L-12 8L-4 -8L4 8L12 -8L20 8L24 0H40M0 40V14"/>' + arrowPoly([[-14, 12], [14, -12], [10, -4]]) + '<path class="sym" style="stroke-width:1.4" d="M-14 12L12 -10"/>';
     case 'delay': return '<rect class="jackbody" x="-28" y="-18" width="56" height="36" rx="4"/><path class="sym" d="M-40 0H-28M28 0H40"/><path class="sym" style="stroke-width:1.5" d="M-18 6h6v-10h6v10h6v-10h6v10h6"/>';
     case 'vcc': return '<path class="sym" d="M0 20V0M-12 0H12"/>';
@@ -1795,7 +2041,7 @@ var undoStack = [], redoStack = [];
 var supply = 9;
 var showBias = false;
 var sim = { result: null, nl: null, busy: false, sig: '', dirty: true };
-var input = { mode: 'note', note: 45, chord: 'E major', level: 0.2, pickup: 'bridge-hb', pick: 'med' };
+var input = { mode: 'note', note: 45, chord: 'E major', riff: 'Chug · palm-muted E5 (110 bpm)', level: 0.2, pickup: 'bridge-hb', pick: 'med' };
 var inputSig = null, inputKey = '';
 
 function snapshot() { return JSON.stringify({ c: circuit, n: nextId }); }
@@ -1974,7 +2220,7 @@ function revertBlock(b) {
   var links = circuit.wires.filter(function (w) { return w.link && (w.lf === b.id || w.lt === b.id); });
   deleteBlock(b);
   var nb = blkInstantiate(circuit, b.type, b.x, b.y, newIdFn, b.id);
-  Object.keys(keep).forEach(function (r) { var p = partById(nb.map[r]); if (p) ['pos', 'on', 'time', 'repeats', 'mix', 'bits', 'rate', 'decay'].forEach(function (k) { if (keep[r][k] != null) p.props[k] = keep[r][k]; }); });
+  Object.keys(keep).forEach(function (r) { var p = partById(nb.map[r]); if (p) ['pos', 'on', 'time', 'repeats', 'mix', 'bits', 'rate', 'decay', 'sens'].forEach(function (k) { if (keep[r][k] != null) p.props[k] = keep[r][k]; }); });
   nb.opts = b.opts || {}; applyDiode(nb);
   links.forEach(function (w) {
     if (w.lf === b.id) w.a = nb.ports.out;
@@ -2357,20 +2603,34 @@ function renderBlockInspector(el) {
 
 // ---------- presets ----------
 var BLOCK_PRESETS = {
-  starter: { name: 'Blocks: Overdrive → Tone → Volume (starter)', blocks: [['input', 0, 60], ['overdrive', 170, 30], ['tone', 380, 30], ['volume', 590, 30], ['output', 800, 60]], links: [[0, 1], [1, 2], [2, 3], [3, 4]] },
+  starter: { name: 'Blocks: Overdrive → Tone → Volume (starter)', blocks: [['input', 0, 60], ['overdrive', 170, 30, { VRL: 10 }], ['tone', 380, 30], ['volume', 590, 30, { VR1: 9.1 }], ['output', 800, 60]], links: [[0, 1], [1, 2], [2, 3], [3, 4]] },
   blendfuzz: { name: 'Blocks: Fuzz with clean blend', blocks: [['input', 0, 190], ['buffer', 160, 180], ['highpass', 370, 20], ['fuzz', 580, 20], ['blend', 790, 180], ['output', 1000, 210]], links: [[0, 1], [1, 2], [2, 3], [3, 4, 'inA'], [1, 4, 'inB'], [4, 5]] },
-  wahdist: { name: 'Blocks: Wah into distortion', blocks: [['input', 0, 60], ['wah', 160, 30], ['distortion', 370, 30], ['eq', 580, 30], ['volume', 790, 30], ['output', 1000, 60]], links: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5]] },
-  delaymix: { name: 'Blocks: Buffered overdrive + delay', blocks: [['input', 0, 160], ['inbuf', 160, 150], ['overdrive', 370, 150], ['delay', 580, 150], ['outamp', 790, 150], ['output', 1000, 160]], links: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5]] },
+  wahdist: { name: 'Blocks: Wah into distortion', blocks: [['input', 0, 60], ['wah', 160, 30], ['distortion', 370, 30, { VRL: 10 }], ['eq', 580, 30], ['volume', 790, 30, { VR1: 7.4 }], ['output', 1000, 60]], links: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5]] },
+  delaymix: { name: 'Blocks: Buffered overdrive + delay', blocks: [['input', 0, 160], ['inbuf', 160, 150], ['overdrive', 370, 150, { VRL: 5.2 }], ['delay', 580, 150], ['outamp', 790, 150], ['output', 1000, 160]], links: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5]] },
   parallel: { name: 'Blocks: Mixer (clean, fuzz, delay)', blocks: [['input', 0, 200], ['inbuf', 160, 190], ['fuzz', 380, 20], ['delay', 380, 360], ['mixer', 600, 170], ['output', 920, 230]], links: [[0, 1], [1, 2], [1, 3], [1, 4, 'inA'], [2, 4, 'inB'], [3, 4, 'inC'], [4, 5]] },
-  phaser: { name: 'Blocks: Small Stone–style phaser', blocks: [['input', 0, 60], ['inbuf', 160, 50], ['phaser', 370, 50], ['volume', 580, 50], ['output', 790, 60]], links: [[0, 1], [1, 2], [2, 3], [3, 4]] },
+  phaser: { name: 'Blocks: Small Stone–style phaser', blocks: [['input', 0, 60], ['inbuf', 160, 50], ['phaser', 370, 50], ['volume', 580, 50, { VR1: 10 }], ['output', 790, 60]], links: [[0, 1], [1, 2], [2, 3], [3, 4]] },
   reverse: { name: 'Blocks: Reverse reverb (wet/dry)', blocks: [['input', 0, 190], ['hizbuf', 160, 180], ['revreverb', 380, 20], ['wettone', 590, 20], ['wetmix', 800, 0], ['wetdry', 1030, 180], ['output', 1240, 210]], links: [[0, 1], [1, 2], [2, 3], [3, 4, 'inA'], [4, 5, 'inA'], [1, 5, 'inB'], [5, 6]] },
-  crush: { name: 'Blocks: Bit crusher fuzz', blocks: [['input', 0, 60], ['fuzz', 160, 50], ['crusher', 370, 50], ['lowpass', 580, 50], ['output', 790, 60]], links: [[0, 1], [1, 2], [2, 3], [3, 4]] },
-  lead: { name: 'Blocks: Treble booster lead', blocks: [['input', 0, 60], ['treble', 170, 30], ['clipper', 380, 30], ['lowpass', 590, 30], ['output', 800, 60]], links: [[0, 1], [1, 2], [2, 3], [3, 4]] }
+  crush: { name: 'Blocks: Bit crusher fuzz', blocks: [['input', 0, 60], ['fuzz', 160, 50, { VR2: 2.3 }], ['crusher', 370, 50], ['lowpass', 580, 50], ['output', 790, 60]], links: [[0, 1], [1, 2], [2, 3], [3, 4]] },
+  lead: { name: 'Blocks: Treble booster lead', blocks: [['input', 0, 60], ['treble', 170, 30], ['clipper', 380, 30], ['lowpass', 590, 30], ['output', 800, 60]], links: [[0, 1], [1, 2], [2, 3], [3, 4]] },
+  autowah: { name: 'Blocks: Auto-wah into overdrive', blocks: [['input', 0, 60], ['inbuf', 160, 50], ['autowah', 370, 50], ['overdrive', 580, 50, { VRL: 10 }], ['volume', 790, 50, { VR1: 6.1 }], ['output', 1000, 60]], links: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5]] },
+  touchwah: { name: 'Blocks: Touch wah (envelope filter, funk)', blocks: [['input', 0, 60], ['inbuf', 160, 50], ['touchwah', 370, 50], ['volume', 580, 50, { VR1: 10 }], ['output', 790, 60]], links: [[0, 1], [1, 2], [2, 3], [3, 4]] }
 };
+// a preset block may carry knob settings: { 'VR1': 8, 'LFO.rate': 3 } (template refs); they also become its Reset values
+function presetKnobs(c, def, made) {
+  def.blocks.forEach(function (b, i) {
+    var set = b[3]; if (!set) return;
+    Object.keys(set).forEach(function (k) {
+      var sp = k.split('.'), id = made[i].map[sp[0]], prop = sp[1] || 'pos';
+      var p = c.parts.filter(function (q) { return q.id === id; })[0]; if (!p) return;
+      p.props[prop] = set[k]; if (p.def) p.def[prop] = set[k];
+    });
+  });
+}
 function buildPreset(def) {
   var c = { parts: [], wires: [], blocks: [] }, n = 1, nid = function () { return n++; }, made = [];
   def.blocks.forEach(function (b) { made.push(blkInstantiate(c, b[0], b[1], b[2], nid)); });
   def.links.forEach(function (l) { blkLink(c, made[l[0]], made[l[1]], l[2] || 'in', nid); });
+  presetKnobs(c, def, made);
   return c;
 }
 
@@ -2492,6 +2752,7 @@ function partLabels(p) {
     case 'crusher': side(0, -32, 'CRUSH ' + knobText('crusher', 'bits', pr.bits) + ' ' + knobText('crusher', 'rate', pr.rate), p.ref + ' · mix ' + (+(pr.mix == null ? 10 : pr.mix)).toFixed(1), 'knob'); break;
     case 'revreverb': side(0, -32, 'REVERSE ' + knobText('revreverb', 'time', pr.time), p.ref + ' · decay ' + (+(pr.decay == null ? 6 : pr.decay)).toFixed(1) + ' · level ' + (+(pr.mix == null ? 7 : pr.mix)).toFixed(1), 'knob'); break;
     case 'lfo': side(0, -30, 'LFO ' + knobText('lfo', 'rate', pr.rate), p.ref, 'knob'); break;
+    case 'envf': side(0, -30, 'ENV sens ' + knobText('envf', 'sens', pr.sens) + ' · ' + knobText('envf', 'decay', pr.decay), p.ref, 'knob'); break;
     case 'vcr': side(0, -22, (pr.rmin || '2.2k') + '–' + (pr.rmax || '47k'), p.ref + ' OTA'); break;
   }
   return out;
@@ -2782,7 +3043,7 @@ $('knobs').addEventListener('click', function (ev) {
   var id = ev.target.dataset.sw; if (!id) return;
   var p = partById(id); pushUndo(); p.props.on = !p.props.on; changed();
 });
-var CTL_KEYS = ['pos', 'on', 'time', 'repeats', 'mix', 'bits', 'rate', 'decay'];
+var CTL_KEYS = ['pos', 'on', 'time', 'repeats', 'mix', 'bits', 'rate', 'decay', 'sens'];
 function ctlPick(props) { var o = {}; CTL_KEYS.forEach(function (k) { if (props && props[k] != null) o[k] = props[k]; }); return o; }
 // Center detent: within ±0.4 of the middle, knobs and sliders click into 5
 function detent(v) { return Math.abs(v - 5) < 0.4 ? 5 : v; }
@@ -2853,6 +3114,7 @@ function renderInspector() {
   }
   if (p.type === 'crusher') h += '<div class="desc">A digital lo-fi chip, modelled as one part: it holds each sample for a while (lower sample rate) and rounds it to fewer bits, then blends that with the dry signal. Knobs are in Knobs &amp; switches.</div>';
   if (p.type === 'revreverb') h += '<div class="desc">A digital reverse-reverb chip, modelled as one part: a dense reverb is recorded and played back backwards in overlapping crossfaded windows, so each note swells up out of nothing. It outputs only the wet (reversed) signal; blend it with dry using a Wet/dry blend. Knobs are in Knobs &amp; switches.</div>';
+  if (p.type === 'envf') h += '<div class="desc">Envelope follower: reads the voltage on its input, and outputs 0–5 V that jumps up when you pick and falls back as the note dies (Decay sets how fast). Sensitivity sets how much picking it takes to reach 5 V. Wire it to an OTA’s control pin for a touch wah.</div>';
   if (p.type === 'lfo') h += '<div class="desc">Low-frequency oscillator: a slow triangle wave from 0 to 5 V, used to sweep modulation effects like phasers. Rate is in Knobs &amp; switches.</div>';
   if (p.type === 'vcr') {
     h += '<div class="desc">A resistance set by the voltage on its control pin: 0 V gives the low value, 5 V the high value (sweeping smoothly in between). This is how OTA chips like the CA3094/LM13700 act in phasers.</div>';
@@ -2917,16 +3179,61 @@ var CHORDS = {
   'C major': [48, 52, 55, 60, 64], 'D major': [50, 57, 62, 66], 'G major': [43, 47, 50, 55, 59, 67], 'E7': [40, 47, 50, 56, 59, 64],
   'E5 power chord': [40, 47, 52], 'A5 power chord': [45, 52, 57], 'D5 power chord': [50, 57, 62]
 };
+// ---------- riffs: short loops so time-based effects and wah sweeps can be heard ----------
+// pattern letters per eighth note: m = palm-muted chug, O/G = open power chord, - = keep ringing, . = rest
+var RIFFS = {
+  'Chug · palm-muted E5 (110 bpm)': { bpm: 110, seq: 'mmmmO-mmmmmmG-mm', chords: { m: [40, 47, 52], O: [40, 47, 52], G: [43, 50, 55] } },
+  'Lick · A minor pentatonic': { bpm: 110, notes: [57, 60, 62, 64, 67, 64, 62, 60, 57, 60, 62, 60, 57, null, null, null] },
+  'Arpeggio · A minor (let ring)': { bpm: 110, notes: [45, 52, 57, 60, 64, 60, 57, 52, 45, 52, 57, 60, 64, 60, 57, 52], ring: 4 },
+  'Staccato stabs · E major': { bpm: 110, seq: 'S..S..S.S...S...', chords: { S: [40, 47, 52, 56, 59, 64] }, stac: 0.45 }
+};
+var RIFF_NAMES = Object.keys(RIFFS);
+function riffEvents(rf) {
+  var ev = [], i;
+  if (rf.seq) {
+    for (i = 0; i < rf.seq.length; i++) {
+      var ch = rf.seq[i]; if (ch === '-' || ch === '.') continue;
+      var len = 1; while (rf.seq[i + len] === '-') len++;
+      ev.push({ at: i, len: ch === 'm' ? 0.85 : rf.stac ? rf.stac : len, notes: rf.chords[ch], mute: ch === 'm', acc: ch === 'm' ? 0.75 : 1 });
+    }
+  } else {
+    for (i = 0; i < rf.notes.length; i++) {
+      if (rf.notes[i] == null) continue;
+      var l = 1; while (rf.notes[i + l] === null) l++;
+      ev.push({ at: i, len: rf.ring ? Math.max(l, rf.ring) : l * 0.95, notes: [rf.notes[i]], mute: false, acc: i % 4 === 0 ? 1 : 0.85 });
+    }
+  }
+  return ev;
+}
+function renderRiff(name, opt) {
+  var rf = RIFFS[name] || RIFFS[RIFF_NAMES[0]], e8 = 60 / rf.bpm / 2, steps = rf.seq ? rf.seq.length : rf.notes.length;
+  var total = Math.round(steps * e8 * FS), out = new Float32Array(total), ev = riffEvents(rf);
+  ev.forEach(function (e, k) {
+    var holdS = e.len * e8, dur = Math.min(holdS + 0.06, 3.5);
+    var s = GTR.render(e.notes, { level: opt.level * e.acc, hardness: opt.hardness, pickPos: opt.pickPos, pickup: opt.pickup, dur: Math.max(dur, 0.2), seed: 11 + k * 7 });
+    var st = Math.round(e.at * e8 * FS), hold = Math.round(holdS * FS), rel = Math.round(0.025 * FS), lp = 0;
+    var al = 1 - Math.exp(-2 * Math.PI * 1100 / FS), tau = 0.07 * FS;
+    for (var i = 0; i < s.length && i < hold + rel; i++) {
+      var g = i < hold ? 1 : 1 - (i - hold) / rel, x = s[i];
+      if (e.mute) { lp += al * (x - lp); x = (0.75 * lp + 0.25 * x) * Math.exp(-i / tau) * 1.3; }
+      out[(st + i) % total] += x * g;   // wrap so the loop is seamless
+    }
+  });
+  return out;
+}
 function midiName(m) { return NOTE_NAMES[m % 12] + (Math.floor(m / 12) - 1); }
 var PICK = { soft: { hardness: 0.2, pickPos: 0.2 }, med: { hardness: 0.55, pickPos: 0.15 }, hard: { hardness: 0.9, pickPos: 0.12 } };
 var rec = null; // {data: Float32Array (peak 1), name}
 function makeInput() {
-  var key = input.mode + '|' + (input.mode === 'note' ? input.note : input.mode === 'chord' ? input.chord : (rec ? rec.name + rec.data.length : 'none')) + '|' + input.level + '|' + input.pickup + '|' + input.pick;
+  var key = input.mode + '|' + (input.mode === 'note' ? input.note : input.mode === 'chord' ? input.chord : input.mode === 'riff' ? input.riff : (rec ? rec.name + rec.data.length : 'none')) + '|' + input.level + '|' + input.pickup + '|' + input.pick;
   if (key === inputKey && inputSig) return inputSig;
   var f;
   if (input.mode === 'rec') {
     if (rec) { f = new Float32Array(rec.data.length); for (var i = 0; i < f.length; i++) f[i] = rec.data[i] * input.level; }
     else f = new Float32Array(Math.round(FS * 0.5));
+  } else if (input.mode === 'riff' || input.mode === 'live') {
+    var pr = PICK[input.pick] || PICK.med;
+    f = renderRiff(input.riff, { level: input.level, hardness: pr.hardness, pickPos: pr.pickPos, pickup: input.pickup });
   } else {
     var notes = input.mode === 'note' ? [input.note] : CHORDS[input.chord];
     var pk = PICK[input.pick] || PICK.med;
@@ -2969,7 +3276,11 @@ function loadRecording(file) {
 // ---------- simulation ----------
 var workerURL = URL.createObjectURL(new Blob([$('simsrc').textContent], { type: 'text/javascript' }));
 var worker = null, simId = 0, simTimer = null;
-function scheduleSim(ms) { sim.stale = true; clearTimeout(simTimer); simTimer = setTimeout(runSim, ms == null ? 250 : ms); }
+function scheduleSim(ms) {
+  sim.stale = true; clearTimeout(simTimer);
+  if (RT && RT.on && RT.kind === 'stream') { rtNotify(); return; } // the live engine picks up changes itself; solve the scope later
+  simTimer = setTimeout(runSim, ms == null ? 250 : ms);
+}
 function setStatus(txt, prog) {
   $('statusTxt').textContent = txt;
   $('prog').style.display = prog == null ? 'none' : 'block';
@@ -3009,6 +3320,7 @@ function runSim() {
     setStatus('Solved in ' + (r.ms / 1000).toFixed(2) + ' s');
     render(); renderSide(); drawScope();
     if (pendingPlay) { var w = pendingPlay; pendingPlay = null; play(w); }
+    if (RT && RT.on && RT.kind === 'prerender') { pendingLoop = false; rtSwapLoop(); }
   };
   worker.postMessage(job);
 }
@@ -3019,10 +3331,11 @@ function drawScope() {
   var dpr = window.devicePixelRatio || 1, W = scope.clientWidth, H = scope.clientHeight;
   if (scope.width !== Math.round(W * dpr) || scope.height !== Math.round(H * dpr)) { scope.width = Math.round(W * dpr); scope.height = Math.round(H * dpr); }
   var c = sctx; c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
-  var r = sim.result, inp = inputSig;
-  var probeNet = probe != null && r ? r.pinNet[probe] : null;
-  var lanes = [{ name: 'INPUT · guitar', color: '#8fb8ff', data: inp, ac: true }];
-  lanes.push({ name: 'OUTPUT · to amp', color: '#ff9a5c', data: r ? r.out : null, ac: true, dc: r ? r.outDC : 0 });
+  var r = sim.result, inp = inputSig, liveSnap = RT && RT.on && RT.kind === 'stream' && RT.snap;
+  var probeNet = probe != null && r && !liveSnap ? r.pinNet[probe] : null;
+  var lanes = [{ name: liveSnap ? 'INPUT · ' + (RT.live ? 'live guitar' : 'loop') + ' (real time)' : 'INPUT · guitar', color: '#8fb8ff', data: liveSnap ? RT.snap.inp : inp, ac: true }];
+  if (liveSnap) { lanes.push({ name: 'OUTPUT · to amp (' + (RT.bypass ? 'bypassed' : 'level-matched') + ')', color: '#ff9a5c', data: RT.snap.out, ac: true, dc: 0 }); inp = RT.snap.inp; }
+  else lanes.push({ name: 'OUTPUT · to amp', color: '#ff9a5c', data: r ? r.out : null, ac: true, dc: r ? r.outDC : 0 });
   if (probeNet != null && r) {
     var pd = new Float32Array(r.steps); for (var i = 0; i < r.steps; i++) pd[i] = r.data[i * r.rec + probeNet];
     lanes.push({ name: 'PROBE · ' + probeLabel(probe), color: '#c39bff', data: pd, ac: false });
@@ -3031,7 +3344,11 @@ function drawScope() {
   var padL = 74, padB = 16, lh = (H - padB) / lanes.length;
   var win = +$('winSel').value, total = inp ? inp.length : Math.round(FS * DUR);
   var s0, s1;
-  if (!win) { s0 = 0; s1 = total; }
+  if (liveSnap) {
+    var srt = actx ? actx.sampleRate : FS, ln2 = Math.min(total, Math.round((win || 80) / 1000 * srt));
+    var st2 = total - ln2 - 1; for (var k2 = total - ln2 - 1; k2 > Math.max(0, total - ln2 - 1200); k2--) if (inp[k2] <= 0 && inp[k2 + 1] > 0) { st2 = k2; break; }
+    s0 = Math.max(0, st2); s1 = s0 + ln2;
+  } else if (!win) { s0 = 0; s1 = total; }
   else {
     var at = Math.round(+$('posSl').value / 1000 * FS), len = Math.round(win / 1000 * FS);
     // trigger: first rising zero-crossing of input after "at"
@@ -3081,13 +3398,14 @@ function drawScope() {
   // time axis
   c.fillStyle = '#6b717c'; c.font = '10px ui-monospace,Menlo,monospace';
   var tms0 = s0 / FS * 1000, tms1 = s1 / FS * 1000;
+  if (liveSnap) { tms1 = (s1 - s0) / (actx ? actx.sampleRate : FS) * 1000; tms0 = 0; }
   for (var t = 0; t <= 4; t++) {
     var tv = tms0 + (tms1 - tms0) * t / 4, tx = padL + pw * t / 4;
     c.textAlign = t === 0 ? 'left' : t === 4 ? 'right' : 'center';
     c.fillText(tv >= 1000 ? (tv / 1000).toFixed(2) + ' s' : tv.toFixed(tv < 100 ? 1 : 0) + ' ms', tx, H - 4);
   }
   c.textAlign = 'left';
-  if (playMark != null) { var px = padL + (playMark - s0) / (s1 - s0) * pw; if (px >= padL && px <= padL + pw) { c.strokeStyle = 'rgba(255,255,255,.5)'; c.beginPath(); c.moveTo(px, 0); c.lineTo(px, H - padB); c.stroke(); } }
+  if (playMark != null && !liveSnap) { var px = padL + (playMark - s0) / (s1 - s0) * pw; if (px >= padL && px <= padL + pw) { c.strokeStyle = 'rgba(255,255,255,.5)'; c.beginPath(); c.moveTo(px, 0); c.lineTo(px, H - padB); c.stroke(); } }
 }
 function probeLabel(key) {
   var b = blkOfPin(key);
@@ -3138,7 +3456,8 @@ function play(which) {
 }
 function playInner(which) {
   var a = getAudio(); if (!a) return;
-  if (which === 'fx' && (!sim.result || sim.stale || worker)) {
+  var streaming = RT.on || $('loopChk').checked || input.mode === 'live';
+  if (which === 'fx' && !streaming && (!sim.result || sim.stale || worker)) {
     if (sim.nl && sim.nl.errors.length) { flashMsg(); audioProblem('The circuit has a problem (see Circuit check), so there’s nothing to play yet.'); return; }
     pendingPlay = 'fx'; setStatus('Solving your latest change, will play when ready…'); if (!worker) scheduleSim(0); return;
   }
@@ -3152,9 +3471,7 @@ function playInner(which) {
   }
   startPlayback(which);
 }
-function startPlayback(which) {
-  if (curSrc) { try { curSrc.stop(); } catch (e) { } curSrc = null; }
-  var src = which === 'fx' ? sim.result.out : makeInput();
+function prepBuffer(src) {
   var n = src.length, buf = actx.createBuffer(1, n, FS), ch = buf.getChannelData(0);
   // DC block
   var mean = 0, i; for (i = 0; i < Math.min(n, 4000); i++) mean += src[i]; mean /= Math.min(n, 4000);
@@ -3163,18 +3480,18 @@ function startPlayback(which) {
   var gain;
   if ($('matchChk').checked) { var rr = rms(ch, 0) || 1e-6; gain = 0.09 / rr; }
   else gain = 0.35; // 1 V into amp ≈ 0.35 full scale
-  for (i = 0; i < n; i++) { var v = ch[i] * gain; ch[i] = v > 1 ? 1 : v < -1 ? -1 : v; }
+  for (i = 0; i < n; i++) { var v = ch[i] * gain, av = v < 0 ? -v : v; if (av > 0.7) v = (v < 0 ? -1 : 1) * (0.7 + 0.3 * Math.tanh((av - 0.7) / 0.3)); ch[i] = v; }
+  return buf;
+}
+function startPlayback(which) {
+  if (RT.on) { if (RT.kind === 'stream' || RT.kind === 'prerender') { rtSetBypass(which === 'clean'); return; } }
+  if ($('loopChk').checked || input.mode === 'live') { rtStart(which); return; }
+  if (curSrc) { try { curSrc.stop(); } catch (e) { } curSrc = null; }
+  var src = which === 'fx' ? sim.result.out : makeInput();
+  var n = src.length, buf = prepBuffer(src);
   var s = actx.createBufferSource(); s.buffer = buf;
-  var node = s;
-  if ($('cabChk').checked) {
-    var hp = actx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 85; hp.Q.value = 0.7;
-    var pkf = actx.createBiquadFilter(); pkf.type = 'peaking'; pkf.frequency.value = 1800; pkf.gain.value = 3; pkf.Q.value = 0.9;
-    var lp1 = actx.createBiquadFilter(); lp1.type = 'lowpass'; lp1.frequency.value = 4200; lp1.Q.value = 0.8;
-    var lp2 = actx.createBiquadFilter(); lp2.type = 'lowpass'; lp2.frequency.value = 6000; lp2.Q.value = 0.6;
-    node.connect(hp); hp.connect(pkf); pkf.connect(lp1); lp1.connect(lp2); node = lp2;
-  }
-  var gn = actx.createGain(); gn.gain.value = +$('volSl').value; node.connect(gn); gn.connect(actx.destination);
-  s.start(); curSrc = s;
+  var chain = outChain(actx); s.connect(chain.input);
+  s.start(); curSrc = s; rtButtons();
   setStatus(which === 'fx' ? 'Playing pedal…' : 'Playing clean guitar…');
   var t0 = actx.currentTime;
   cancelAnimationFrame(playRAF);
@@ -3183,17 +3500,208 @@ function startPlayback(which) {
     if (t > n / FS || curSrc !== s) { playMark = null; drawScope(); return; }
     playMark = t * FS; drawScope(); playRAF = requestAnimationFrame(tick);
   })();
-  s.onended = function () { if (curSrc === s) curSrc = null; };
+  s.onended = function () { if (curSrc === s) { curSrc = null; rtButtons(); } };
 }
 function flashMsg() { var c = $('msgs').parentNode; c.style.borderColor = 'var(--err)'; setTimeout(function () { c.style.borderColor = ''; }, 900); }
 $('playFx').addEventListener('click', function () { play('fx'); });
 $('playClean').addEventListener('click', function () { play('clean'); });
+
+// ---------- real-time player ----------
+// Streams the circuit through the engine in a worker so knob changes are heard immediately.
+// Falls back to a pre-rendered loop (re-solved after each change) when this device is too slow.
+var RT = { on: false, kind: null, live: false, bypass: false, worker: null, node: null, chain: null, mic: null, micSrc: null, snap: null, load: 0, notifyT: 0, src: null, t0: 0, dur: 0, cleanBuf: null, fxBuf: null, slowFor: '' };
+var WORKLET_SRC = "class PB extends AudioWorkletProcessor{constructor(o){super();var p=(o&&o.processorOptions)||{};this.N=1<<16;this.ring=new Float32Array(this.N);this.w=0;this.r=0;this.pre=p.prefill||2048;this.live=!!p.live;this.run=false;this.ib=new Float32Array(256);this.ii=0;this.c=0;this.u=0;this.wp=null;var me=this;this.port.onmessage=function(e){if(e.data&&e.data.port){me.wp=e.data.port;me.wp.onmessage=function(ev){var a=ev.data,M=me.N-1;for(var i=0;i<a.length;i++){me.ring[me.w&M]=a[i];me.w++;}};}};}" +
+  "process(ins,outs){var o=outs[0],ch=o[0],n=ch.length,M=this.N-1,i;if(this.live&&this.wp){var x=ins[0]&&ins[0][0];for(i=0;i<n;i++){this.ib[this.ii++]=x?x[i]:0;if(this.ii===256){var b=this.ib;this.ib=new Float32Array(256);this.ii=0;this.wp.postMessage({inp:b},[b.buffer]);}}}" +
+  "var av=this.w-this.r;if(!this.run&&av>=this.pre)this.run=true;if(this.run&&av>=n){for(i=0;i<n;i++){ch[i]=this.ring[this.r&M];this.r++;}this.c+=n;}else{ch.fill(0);if(this.run){this.u++;this.run=false;}}" +
+  "for(var k=1;k<o.length;k++)o[k].set(ch);if(this.wp&&(this.c>=1024||this.u)){this.wp.postMessage({c:this.c,u:this.u});this.c=0;this.u=0;}return true;}}registerProcessor('pb-rt',PB);";
+var workletURL = URL.createObjectURL(new Blob([WORKLET_SRC], { type: 'text/javascript' }));
+var workletPromise = null;
+function ensureWorklet(a) {
+  if (!a.audioWorklet || typeof AudioWorkletNode === 'undefined') return Promise.reject(new Error('no worklet'));
+  if (!workletPromise) workletPromise = a.audioWorklet.addModule(workletURL).catch(function (e) { workletPromise = null; throw e; });
+  return workletPromise;
+}
+// Same ring-buffer player on the main thread, for browsers without AudioWorklet
+function scriptPlayer(a, live, prefill) {
+  var N = 1 << 16, ring = new Float32Array(N), w = 0, r = 0, run = false, wp = null, c = 0, u = 0;
+  var sp = a.createScriptProcessor(1024, 1, 1);
+  sp.onaudioprocess = function (e) {
+    var ch = e.outputBuffer.getChannelData(0), n = ch.length, i;
+    if (live && wp) { var x = new Float32Array(e.inputBuffer.getChannelData(0)); wp.postMessage({ inp: x }, [x.buffer]); }
+    var av = w - r; if (!run && av >= prefill) run = true;
+    if (run && av >= n) { for (i = 0; i < n; i++) { ch[i] = ring[r & (N - 1)]; r++; } c += n; } else { ch.fill(0); if (run) { u++; run = false; } }
+    if (wp && (c >= 1024 || u)) { wp.postMessage({ c: c, u: u }); c = 0; u = 0; }
+  };
+  sp.attachPort = function (p) { wp = p; p.onmessage = function (ev) { var d = ev.data; for (var i = 0; i < d.length; i++) { ring[w & (N - 1)] = d[i]; w++; } }; };
+  return sp;
+}
+function outChain(a) {
+  var first = a.createGain(), node = first;
+  if ($('cabChk').checked) {
+    var hp = a.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 85; hp.Q.value = 0.7;
+    var pkf = a.createBiquadFilter(); pkf.type = 'peaking'; pkf.frequency.value = 1800; pkf.gain.value = 3; pkf.Q.value = 0.9;
+    var lp1 = a.createBiquadFilter(); lp1.type = 'lowpass'; lp1.frequency.value = 4200; lp1.Q.value = 0.8;
+    var lp2 = a.createBiquadFilter(); lp2.type = 'lowpass'; lp2.frequency.value = 6000; lp2.Q.value = 0.6;
+    node.connect(hp); hp.connect(pkf); pkf.connect(lp1); lp1.connect(lp2); node = lp2;
+  }
+  var gn = a.createGain(); gn.gain.value = +$('volSl').value; node.connect(gn); gn.connect(a.destination);
+  return { input: first, vol: gn };
+}
+function resampleTo(x, from, to) {
+  if (from === to) return new Float32Array(x);
+  var n = Math.floor(x.length * to / from), y = new Float32Array(n), k = from / to;
+  for (var i = 0; i < n; i++) { var p = i * k, j = Math.floor(p), f = p - j; y[i] = x[j] * (1 - f) + (x[j + 1 >= x.length ? 0 : j + 1] || 0) * f; }
+  return y;
+}
+function rtCleanGain(sig) { return $('matchChk').checked ? 0.09 / (rms(sig, 0) || 1e-3) : 0.35; }
+function liveCleanGain() { return $('matchChk').checked ? 1.8 : 0.35; }
+function rtStatus() {
+  var t;
+  if (RT.kind === 'stream') t = (RT.live ? 'Live guitar' : 'Looping') + ' · real time' + (RT.load ? ' · CPU ' + Math.round(RT.load * 100) + '%' : '') + (RT.bypass ? ' · BYPASSED (clean)' : '');
+  else t = 'Looping a pre-rendered take (this design is too heavy to run live here); changes re-render in a moment' + (RT.bypass ? ' · BYPASSED (clean)' : '');
+  setStatus(t);
+}
+function rtButtons() {
+  $('stopBtn').style.display = RT.on || curSrc ? '' : 'none';
+  $('playFx').classList.toggle('on', RT.on && !RT.bypass);
+  $('playClean').classList.toggle('on', RT.on && RT.bypass);
+}
+function rtStart(which) {
+  var a = getAudio(); if (!a) return;
+  rtStop(true);
+  var live = input.mode === 'live';
+  var nl = buildNetlist(circuit, supply);
+  if (nl.errors.length) { flashMsg(); audioProblem('The circuit has a problem (see Circuit check), so there’s nothing to play yet.'); sim.nl = nl; renderSide(); return; }
+  if (curSrc) { try { curSrc.stop(); } catch (e) { } curSrc = null; }
+  RT.on = true; RT.live = live; RT.bypass = which === 'clean'; RT.snap = null; RT.load = 0;
+  if (!live && RT.slowFor === circuitKey()) { rtPrerender(); return; }
+  setStatus(live ? 'Starting live input…' : 'Starting real-time loop…');
+  var loop = null, cg;
+  if (!live) { var sig = makeInput(); loop = resampleTo(sig, FS, a.sampleRate); cg = rtCleanGain(sig); } else cg = liveCleanGain();
+  var micP = live ? getMic() : Promise.resolve(null);
+  var nodeP = ensureWorklet(a).then(function () {
+    return new AudioWorkletNode(a, 'pb-rt', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1], processorOptions: { live: live, prefill: live ? 1536 : 4096 } });
+  }, function () { return scriptPlayer(a, live, live ? 2048 : 4096); });
+  Promise.all([nodeP, micP]).then(function (res) {
+    if (!RT.on) return;
+    var node = res[0], stream = res[1];
+    var ch = new MessageChannel();
+    if (node.attachPort) node.attachPort(ch.port2); else node.port.postMessage({ port: ch.port2 }, [ch.port2]);
+    var w = new Worker(workerURL);
+    RT.worker = w; RT.node = node; RT.kind = 'stream';
+    RT.chain = outChain(a); node.connect(RT.chain.input);
+    if (stream) { RT.mic = stream; RT.micSrc = a.createMediaStreamSource(stream); RT.micSrc.connect(node); }
+    else if (node.attachPort) { var z = a.createConstantSource ? a.createConstantSource() : null; if (z) { z.offset.value = 0; z.connect(node); z.start(); RT.zero = z; } }
+    w.onmessage = function (ev) {
+      var m = ev.data;
+      if (m.type === 'rt-snap') { RT.snap = m; RT.snapPos = m.pos; requestScope(); }
+      else if (m.type === 'rt-stats') { RT.load = m.load; rtStatus(); }
+      else if (m.type === 'rt-slow') rtTooSlow();
+      else if (m.type === 'rt-error') { rtStop(); audioProblem('Real-time engine error: ' + m.message); }
+      else if (m.type === 'rt-ready') rtStatus();
+    };
+    var tr = [ch.port1]; if (loop) tr.push(loop.buffer);
+    w.postMessage({ type: 'rt-start', job: nl.job, outNet: nl.outNet, fs: a.sampleRate, port: ch.port1, loop: loop, live: live, bypass: RT.bypass, match: $('matchChk').checked, cleanGain: cg, inScale: input.level * 5 }, tr);
+    RT.sentSig = JSON.stringify(nl.job);
+    rtButtons(); rtStatus();
+  }).catch(function (e) {
+    RT.on = false; rtButtons();
+    if (live) audioProblem(micMessage(e)); else audioProblem('Couldn’t start real-time playback: ' + (e && e.message || e));
+  });
+}
+function circuitKey() { var nl = buildNetlist(circuit, supply); var t = {}; nl.job.elements.forEach(function (e) { t[e.t] = (t[e.t] || 0) + 1; }); return nl.job.nNets + ':' + JSON.stringify(t); }
+function rtTooSlow() {
+  var wasLive = RT.live;
+  RT.slowFor = circuitKey();
+  rtStop(true);
+  if (wasLive) { RT.on = false; rtButtons(); audioProblem('This design is too heavy to run with live input on this device. Use a Riff or Chord with Loop instead; it will pre-render.'); return; }
+  RT.on = true; RT.live = false;
+  rtPrerender();
+}
+// ----- pre-rendered loop fallback -----
+function rtPrerender() {
+  RT.kind = 'prerender'; rtButtons();
+  if (!sim.result || sim.stale || worker) { setStatus('Rendering the loop (this design is too heavy for real time here)…'); pendingLoop = true; if (!worker) scheduleSim(0); return; }
+  rtSwapLoop();
+}
+var pendingLoop = false;
+function rtSwapLoop() {
+  if (!RT.on || RT.kind !== 'prerender' || !sim.result) return;
+  var a = getAudio(); if (!a) return;
+  RT.fxBuf = prepBuffer(sim.result.out); RT.cleanBuf = prepBuffer(makeInput());
+  if (!RT.chain) RT.chain = outChain(a);
+  var buf = RT.bypass ? RT.cleanBuf : RT.fxBuf;
+  var s = a.createBufferSource(); s.buffer = buf; s.loop = true;
+  var g = a.createGain(); s.connect(g); g.connect(RT.chain.input);
+  var now = a.currentTime, off = 0;
+  if (RT.src) { off = ((now - RT.t0) % RT.dur + RT.dur) % RT.dur; var old = RT.src; old.g.gain.setTargetAtTime(0, now, 0.01); setTimeout(function () { try { old.stop(); } catch (e) { } }, 120); g.gain.value = 0; g.gain.setTargetAtTime(1, now, 0.01); }
+  RT.dur = buf.duration; RT.t0 = now - off;
+  s.start(now, off % buf.duration); s.g = g; RT.src = s;
+  rtStatus();
+}
+// ----- mic -----
+function getMic() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return Promise.reject(new Error('nomic'));
+  return navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 } });
+}
+function micMessage(e) {
+  var n = e && (e.name || e.message) || '';
+  if (/nomic/.test(n)) return 'This browser can’t use a microphone or audio interface here. Open the GitHub version (rmg61.github.io/pedal-bench) in Chrome, Safari or Firefox.';
+  if (/NotAllowed|Permission|Security/i.test(n)) return 'The microphone was blocked. Allow it for this page; inside the Claude app it may not be allowed at all, so use the GitHub version (rmg61.github.io/pedal-bench).';
+  if (/NotFound/i.test(n)) return 'No audio input was found. Plug in your guitar interface (or allow the mic) and try again.';
+  return 'Couldn’t open the audio input: ' + n;
+}
+// ----- stop / bypass / updates -----
+function rtStop(keepState) {
+  if (RT.worker) { try { RT.worker.postMessage({ type: 'rt-stop' }); } catch (e) { } RT.worker.terminate(); RT.worker = null; }
+  if (RT.node) { try { RT.node.disconnect(); } catch (e) { } if (RT.node.onaudioprocess) RT.node.onaudioprocess = null; RT.node = null; }
+  if (RT.zero) { try { RT.zero.stop(); } catch (e) { } RT.zero = null; }
+  if (RT.micSrc) { try { RT.micSrc.disconnect(); } catch (e) { } RT.micSrc = null; }
+  if (RT.mic) { RT.mic.getTracks().forEach(function (t) { t.stop(); }); RT.mic = null; }
+  if (RT.src) { try { RT.src.stop(); } catch (e) { } RT.src = null; }
+  if (RT.chain) { try { RT.chain.vol.disconnect(); } catch (e) { } RT.chain = null; }
+  var wasStream = RT.kind === 'stream';
+  RT.kind = null; pendingLoop = false;
+  if (!keepState) { RT.on = false; RT.snap = null; rtButtons(); setStatus('Stopped'); if (wasStream && sim.stale) scheduleSim(0); drawScope(); }
+}
+function rtSetBypass(b) {
+  RT.bypass = b;
+  if (RT.kind === 'stream' && RT.worker) RT.worker.postMessage({ type: 'rt-set', bypass: b });
+  else if (RT.kind === 'prerender') rtSwapLoop();
+  rtButtons(); rtStatus();
+}
+// called whenever the circuit or knobs change
+function rtNotify() {
+  if (!RT.on || RT.kind !== 'stream' || !RT.worker) return;
+  clearTimeout(RT.notifyT);
+  RT.notifyT = setTimeout(function () {
+    if (!RT.worker) return;
+    var nl = buildNetlist(circuit, supply);
+    sim.nl = nl;
+    if (nl.errors.length) { renderSide(); return; }
+    var sg = JSON.stringify(nl.job); if (sg === RT.sentSig) return; RT.sentSig = sg;
+    RT.worker.postMessage({ type: 'rt-update', job: nl.job, outNet: nl.outNet });
+  }, 30);
+}
+function rtInputChanged() {
+  if (!RT.on) return;
+  if (RT.kind === 'stream' && !RT.live && RT.worker) { var sig = makeInput(), a = getAudio(); RT.worker.postMessage({ type: 'rt-set', loop: resampleTo(sig, FS, a.sampleRate), cleanGain: rtCleanGain(sig) }); }
+  else if (RT.kind === 'stream' && RT.live && RT.worker) RT.worker.postMessage({ type: 'rt-set', inScale: input.level * 5, cleanGain: liveCleanGain() });
+}
+var scopeRAF = 0;
+function requestScope() { if (scopeRAF) return; scopeRAF = requestAnimationFrame(function () { scopeRAF = 0; drawScope(); }); }
+$('stopBtn').addEventListener('click', function () { if (RT.on) rtStop(); if (curSrc) { try { curSrc.stop(); } catch (e) { } curSrc = null; setStatus('Stopped'); } rtButtons(); });
+$('volSl').addEventListener('input', function () { if (RT.chain) RT.chain.vol.gain.setTargetAtTime(+this.value, actx.currentTime, 0.02); });
+$('matchChk').addEventListener('change', function () { if (RT.on) { if (RT.kind === 'stream' && RT.worker) RT.worker.postMessage({ type: 'rt-set', match: this.checked, cleanGain: RT.live ? liveCleanGain() : rtCleanGain(makeInput()) }); else rtSwapLoop(); } });
+$('cabChk').addEventListener('change', function () { if (RT.on && RT.chain) { var a = actx, old = RT.chain; RT.chain = outChain(a); if (RT.node) { RT.node.disconnect(); RT.node.connect(RT.chain.input); } if (RT.src) { RT.src.g.disconnect(); RT.src.g.connect(RT.chain.input); } old.vol.disconnect(); } });
 
 // ---------- play controls ----------
 function buildNoteSel() {
   var s = $('noteSel'), h = '';
   if (input.mode === 'note') {
     for (var m = 40; m <= 76; m++) h += '<option value="' + m + '"' + (m === input.note ? ' selected' : '') + '>' + midiName(m) + (OPEN[m] ? ' · ' + OPEN[m] : '') + ' (' + (440 * Math.pow(2, (m - 69) / 12)).toFixed(0) + ' Hz)</option>';
+  } else if (input.mode === 'riff') {
+    RIFF_NAMES.forEach(function (k) { h += '<option' + (k === input.riff ? ' selected' : '') + '>' + k + '</option>'; });
   } else {
     Object.keys(CHORDS).forEach(function (k) { h += '<option' + (k === input.chord ? ' selected' : '') + '>' + k + '</option>'; });
   }
@@ -3201,13 +3709,17 @@ function buildNoteSel() {
 }
 $('modeSeg').addEventListener('click', function (ev) {
   var b = ev.target.closest('button'); if (!b) return;
+  var was = input.mode;
   input.mode = b.dataset.m;
+  if (RT.on && (was === 'live') !== (input.mode === 'live')) rtStop();
   Array.prototype.forEach.call(this.children, function (x) { x.classList.toggle('on', x === b); });
-  var isRec = input.mode === 'rec';
-  document.querySelectorAll('.synthOnly').forEach(function (e) { e.style.display = isRec ? 'none' : ''; });
+  var isRec = input.mode === 'rec', isLive = input.mode === 'live';
+  document.querySelectorAll('.synthOnly').forEach(function (e) { e.style.display = isRec || isLive ? 'none' : ''; });
   document.querySelector('.recOnly').style.display = isRec ? '' : 'none';
-  $('levelLbl').textContent = isRec ? 'Input level' : 'Pick strength';
-  if (!isRec) buildNoteSel();
+  document.querySelector('.liveOnly').style.display = isLive ? '' : 'none';
+  $('loopRow').style.display = isLive ? 'none' : '';
+  $('levelLbl').textContent = isRec || isLive ? 'Input level' : 'Pick strength';
+  if (!isRec && !isLive) buildNoteSel();
   inputChanged();
 });
 $('pickupSel').addEventListener('change', function () { input.pickup = this.value; inputChanged(); });
@@ -3219,10 +3731,10 @@ $('pickSeg').addEventListener('click', function (ev) {
 });
 $('recBtn').addEventListener('click', function () { $('recFile').click(); });
 $('recFile').addEventListener('change', function () { var f = this.files[0]; if (f) loadRecording(f); this.value = ''; });
-$('noteSel').addEventListener('change', function () { if (input.mode === 'note') input.note = +this.value; else input.chord = this.value; inputChanged(); });
-$('levelSl').addEventListener('input', function () { input.level = +this.value; $('levelTxt').textContent = input.level.toFixed(2) + ' V'; });
-$('levelSl').addEventListener('change', inputChanged);
-function inputChanged() { makeInput(); sim.result = null; drawScope(); scheduleSim(50); }
+$('noteSel').addEventListener('change', function () { if (input.mode === 'note') input.note = +this.value; else if (input.mode === 'riff') input.riff = this.value; else input.chord = this.value; inputChanged(); });
+$('levelSl').addEventListener('input', function () { input.level = +this.value; $('levelTxt').textContent = input.level.toFixed(2) + ' V'; if (RT.on && RT.live) rtInputChanged(); });
+$('levelSl').addEventListener('change', function () { if (input.mode !== 'live') inputChanged(); });
+function inputChanged() { makeInput(); sim.result = null; drawScope(); scheduleSim(50); if (RT) rtInputChanged(); }
 
 // ---------- header ----------
 (function () {
@@ -3231,12 +3743,18 @@ function inputChanged() { makeInput(); sim.result = null; drawScope(); scheduleS
   h += '</optgroup>';
   $('exSel').innerHTML = h;
 })();
-$('exLoad').addEventListener('click', function () {
+function loadExample() {
   var v = $('exSel').value; pushUndo();
-  if (v.indexOf('B:') === 0) loadCircuit(buildPreset(BLOCK_PRESETS[v.slice(2)]), true);
+  var isBlocks = v.indexOf('B:') === 0;
+  if (!isBlocks && mode === 'blocks') setMode('schematic');   // schematic examples are drawn as schematics
+  if (isBlocks && mode === 'schematic') setMode('blocks');     // block designs open in Blocks view
+  if (isBlocks) loadCircuit(buildPreset(BLOCK_PRESETS[v.slice(2)]), true);
   else loadCircuit(expandExample(EXAMPLES[v]), true);
   current.id = null; current.name = $('exSel').selectedOptions[0].textContent.replace(' (starter)', ''); current.dirty = false; showDocName(); persist();
-});
+  if (!(RT && RT.on)) setStatus('Loaded “' + current.name + '” (Undo brings back what you had)');
+}
+$('exSel').addEventListener('change', loadExample);
+$('exLoad').addEventListener('click', loadExample);
 document.querySelectorAll('#modeSw button').forEach(function (b) { b.addEventListener('click', function () { setMode(b.dataset.mode); }); });
 $('undoBtn').addEventListener('click', undo);
 $('redoBtn').addEventListener('click', redo);
@@ -3456,7 +3974,7 @@ if (saved) {
   } catch (e) { }
 }
 // expose for testing
-window.__pb = { get sim() { return sim; }, get circuit() { return circuit; }, play: play, setMode: setMode, get mode() { return mode; } };
+window.__pb = { get sim() { return sim; }, get circuit() { return circuit; }, play: play, setMode: setMode, get mode() { return mode; }, get rt() { return RT; }, changed: function () { changed(); }, tap: function () { if (!RT.chain) return null; if (!RT.an) { RT.an = actx.createAnalyser(); RT.an.fftSize = 8192; } RT.chain.vol.connect(RT.an); var d = new Float32Array(8192); RT.an.getFloatTimeDomainData(d); var s = 0; for (var i = 0; i < d.length; i++) s += d[i] * d[i]; return Math.sqrt(s / d.length); } };
 })();
 
 </script>

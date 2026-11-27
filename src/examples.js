@@ -50,7 +50,7 @@ var EXAMPLES = {
       ['resistor', 'R2', 360, 100, 1, 0, { value: '4.7k' }],
       ['vcc', 'V2', 360, 40, 0, 0, {}],
       ['cap', 'C2', 440, 220, 0, 0, { value: '10n' }],
-      ['pot', 'VR2', 520, 260, 3, 0, { value: '500k', taper: 'A', pos: 6, name: 'Volume' }],
+      ['pot', 'VR2', 520, 260, 3, 0, { value: '500k', taper: 'A', pos: 3, name: 'Volume' }],
       ['gnd', 'G2', 520, 320, 0, 0, {}],
       ['outjack', 'J2', 640, 260, 0, 0, {}],
       ['pot', 'VR1', 360, 380, 1, 1, { value: '1k', taper: 'B', pos: 8, name: 'Fuzz' }],

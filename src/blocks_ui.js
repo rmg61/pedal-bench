@@ -119,7 +119,7 @@ function revertBlock(b) {
   var links = circuit.wires.filter(function (w) { return w.link && (w.lf === b.id || w.lt === b.id); });
   deleteBlock(b);
   var nb = blkInstantiate(circuit, b.type, b.x, b.y, newIdFn, b.id);
-  Object.keys(keep).forEach(function (r) { var p = partById(nb.map[r]); if (p) ['pos', 'on', 'time', 'repeats', 'mix', 'bits', 'rate', 'decay'].forEach(function (k) { if (keep[r][k] != null) p.props[k] = keep[r][k]; }); });
+  Object.keys(keep).forEach(function (r) { var p = partById(nb.map[r]); if (p) ['pos', 'on', 'time', 'repeats', 'mix', 'bits', 'rate', 'decay', 'sens'].forEach(function (k) { if (keep[r][k] != null) p.props[k] = keep[r][k]; }); });
   nb.opts = b.opts || {}; applyDiode(nb);
   links.forEach(function (w) {
     if (w.lf === b.id) w.a = nb.ports.out;
@@ -502,19 +502,33 @@ function renderBlockInspector(el) {
 
 // ---------- presets ----------
 var BLOCK_PRESETS = {
-  starter: { name: 'Blocks: Overdrive → Tone → Volume (starter)', blocks: [['input', 0, 60], ['overdrive', 170, 30], ['tone', 380, 30], ['volume', 590, 30], ['output', 800, 60]], links: [[0, 1], [1, 2], [2, 3], [3, 4]] },
+  starter: { name: 'Blocks: Overdrive → Tone → Volume (starter)', blocks: [['input', 0, 60], ['overdrive', 170, 30, { VRL: 10 }], ['tone', 380, 30], ['volume', 590, 30, { VR1: 9.1 }], ['output', 800, 60]], links: [[0, 1], [1, 2], [2, 3], [3, 4]] },
   blendfuzz: { name: 'Blocks: Fuzz with clean blend', blocks: [['input', 0, 190], ['buffer', 160, 180], ['highpass', 370, 20], ['fuzz', 580, 20], ['blend', 790, 180], ['output', 1000, 210]], links: [[0, 1], [1, 2], [2, 3], [3, 4, 'inA'], [1, 4, 'inB'], [4, 5]] },
-  wahdist: { name: 'Blocks: Wah into distortion', blocks: [['input', 0, 60], ['wah', 160, 30], ['distortion', 370, 30], ['eq', 580, 30], ['volume', 790, 30], ['output', 1000, 60]], links: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5]] },
-  delaymix: { name: 'Blocks: Buffered overdrive + delay', blocks: [['input', 0, 160], ['inbuf', 160, 150], ['overdrive', 370, 150], ['delay', 580, 150], ['outamp', 790, 150], ['output', 1000, 160]], links: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5]] },
+  wahdist: { name: 'Blocks: Wah into distortion', blocks: [['input', 0, 60], ['wah', 160, 30], ['distortion', 370, 30, { VRL: 10 }], ['eq', 580, 30], ['volume', 790, 30, { VR1: 7.4 }], ['output', 1000, 60]], links: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5]] },
+  delaymix: { name: 'Blocks: Buffered overdrive + delay', blocks: [['input', 0, 160], ['inbuf', 160, 150], ['overdrive', 370, 150, { VRL: 5.2 }], ['delay', 580, 150], ['outamp', 790, 150], ['output', 1000, 160]], links: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5]] },
   parallel: { name: 'Blocks: Mixer (clean, fuzz, delay)', blocks: [['input', 0, 200], ['inbuf', 160, 190], ['fuzz', 380, 20], ['delay', 380, 360], ['mixer', 600, 170], ['output', 920, 230]], links: [[0, 1], [1, 2], [1, 3], [1, 4, 'inA'], [2, 4, 'inB'], [3, 4, 'inC'], [4, 5]] },
-  phaser: { name: 'Blocks: Small Stone–style phaser', blocks: [['input', 0, 60], ['inbuf', 160, 50], ['phaser', 370, 50], ['volume', 580, 50], ['output', 790, 60]], links: [[0, 1], [1, 2], [2, 3], [3, 4]] },
+  phaser: { name: 'Blocks: Small Stone–style phaser', blocks: [['input', 0, 60], ['inbuf', 160, 50], ['phaser', 370, 50], ['volume', 580, 50, { VR1: 10 }], ['output', 790, 60]], links: [[0, 1], [1, 2], [2, 3], [3, 4]] },
   reverse: { name: 'Blocks: Reverse reverb (wet/dry)', blocks: [['input', 0, 190], ['hizbuf', 160, 180], ['revreverb', 380, 20], ['wettone', 590, 20], ['wetmix', 800, 0], ['wetdry', 1030, 180], ['output', 1240, 210]], links: [[0, 1], [1, 2], [2, 3], [3, 4, 'inA'], [4, 5, 'inA'], [1, 5, 'inB'], [5, 6]] },
-  crush: { name: 'Blocks: Bit crusher fuzz', blocks: [['input', 0, 60], ['fuzz', 160, 50], ['crusher', 370, 50], ['lowpass', 580, 50], ['output', 790, 60]], links: [[0, 1], [1, 2], [2, 3], [3, 4]] },
-  lead: { name: 'Blocks: Treble booster lead', blocks: [['input', 0, 60], ['treble', 170, 30], ['clipper', 380, 30], ['lowpass', 590, 30], ['output', 800, 60]], links: [[0, 1], [1, 2], [2, 3], [3, 4]] }
+  crush: { name: 'Blocks: Bit crusher fuzz', blocks: [['input', 0, 60], ['fuzz', 160, 50, { VR2: 2.3 }], ['crusher', 370, 50], ['lowpass', 580, 50], ['output', 790, 60]], links: [[0, 1], [1, 2], [2, 3], [3, 4]] },
+  lead: { name: 'Blocks: Treble booster lead', blocks: [['input', 0, 60], ['treble', 170, 30], ['clipper', 380, 30], ['lowpass', 590, 30], ['output', 800, 60]], links: [[0, 1], [1, 2], [2, 3], [3, 4]] },
+  autowah: { name: 'Blocks: Auto-wah into overdrive', blocks: [['input', 0, 60], ['inbuf', 160, 50], ['autowah', 370, 50], ['overdrive', 580, 50, { VRL: 10 }], ['volume', 790, 50, { VR1: 6.1 }], ['output', 1000, 60]], links: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5]] },
+  touchwah: { name: 'Blocks: Touch wah (envelope filter, funk)', blocks: [['input', 0, 60], ['inbuf', 160, 50], ['touchwah', 370, 50], ['volume', 580, 50, { VR1: 10 }], ['output', 790, 60]], links: [[0, 1], [1, 2], [2, 3], [3, 4]] }
 };
+// a preset block may carry knob settings: { 'VR1': 8, 'LFO.rate': 3 } (template refs); they also become its Reset values
+function presetKnobs(c, def, made) {
+  def.blocks.forEach(function (b, i) {
+    var set = b[3]; if (!set) return;
+    Object.keys(set).forEach(function (k) {
+      var sp = k.split('.'), id = made[i].map[sp[0]], prop = sp[1] || 'pos';
+      var p = c.parts.filter(function (q) { return q.id === id; })[0]; if (!p) return;
+      p.props[prop] = set[k]; if (p.def) p.def[prop] = set[k];
+    });
+  });
+}
 function buildPreset(def) {
   var c = { parts: [], wires: [], blocks: [] }, n = 1, nid = function () { return n++; }, made = [];
   def.blocks.forEach(function (b) { made.push(blkInstantiate(c, b[0], b[1], b[2], nid)); });
   def.links.forEach(function (l) { blkLink(c, made[l[0]], made[l[1]], l[2] || 'in', nid); });
+  presetKnobs(c, def, made);
   return c;
 }
