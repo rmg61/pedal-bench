@@ -131,7 +131,7 @@ function revertBlock(b) {
   var links = circuit.wires.filter(function (w) { return w.link && (w.lf === b.id || w.lt === b.id); });
   deleteBlock(b);
   var nb = blkInstantiate(circuit, b.type, b.x, b.y, newIdFn, b.id);
-  Object.keys(keep).forEach(function (r) { var p = partById(nb.map[r]); if (p) ['pos', 'on', 'time', 'repeats', 'mix', 'bits', 'rate', 'decay', 'sens'].forEach(function (k) { if (keep[r][k] != null) p.props[k] = keep[r][k]; }); });
+  Object.keys(keep).forEach(function (r) { var p = partById(nb.map[r]); if (p) ['pos', 'on', 'time', 'repeats', 'mix', 'bits', 'rate', 'decay', 'sens', 'thr'].forEach(function (k) { if (keep[r][k] != null) p.props[k] = keep[r][k]; }); });
   nb.opts = b.opts || {}; applyDiode(nb);
   links.forEach(function (w) {
     if (w.lf === b.id) w.a = nb.ports.out;
@@ -527,6 +527,7 @@ var BLOCK_PRESETS = {
   delaymix: { name: 'Blocks: Buffered overdrive + delay', blocks: [['input', 0, 160], ['inbuf', 160, 150], ['overdrive', 370, 150, { VRL: 5.2 }], ['delay', 580, 150], ['outamp', 790, 150], ['output', 1000, 160]], links: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5]] },
   parallel: { name: 'Blocks: Mixer (clean, fuzz, delay)', blocks: [['input', 0, 200], ['inbuf', 160, 190], ['fuzz', 380, 20], ['delay', 380, 360], ['mixer', 600, 170], ['output', 920, 230]], links: [[0, 1], [1, 2], [1, 3], [1, 4, 'inA'], [2, 4, 'inB'], [3, 4, 'inC'], [4, 5]] },
   phaser: { name: 'Blocks: Small Stone–style phaser', blocks: [['input', 0, 60], ['inbuf', 160, 50], ['phaser', 370, 50], ['volume', 580, 50, { VR1: 10 }], ['output', 790, 60]], links: [[0, 1], [1, 2], [2, 3], [3, 4]] },
+  gatefuzz: { name: 'Blocks: Noise gate + fuzz (turn on Hum & hiss)', blocks: [['input', 0, 60], ['gate', 160, 30], ['fuzz', 370, 30], ['output', 580, 60]], links: [[0, 1], [1, 2], [2, 3]] },
   predelayrev: { name: 'Blocks: Pre-delay + reverse reverb', blocks: [['input', 0, 190], ['hizbuf', 160, 180], ['predelay', 380, 20], ['revreverb', 590, 20], ['wettone', 800, 20], ['wetmix', 1010, 0], ['wetdry', 1240, 180], ['output', 1450, 210]], links: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5, 'inA'], [5, 6, 'inA'], [1, 6, 'inB'], [6, 7]] },
   reverse: { name: 'Blocks: Reverse reverb (wet/dry)', blocks: [['input', 0, 190], ['hizbuf', 160, 180], ['revreverb', 380, 20], ['wettone', 590, 20], ['wetmix', 800, 0], ['wetdry', 1030, 180], ['output', 1240, 210]], links: [[0, 1], [1, 2], [2, 3], [3, 4, 'inA'], [4, 5, 'inA'], [1, 5, 'inB'], [5, 6]] },
   crush: { name: 'Blocks: Bit crusher fuzz', blocks: [['input', 0, 60], ['fuzz', 160, 50, { VR2: 2.3 }], ['crusher', 370, 50], ['lowpass', 580, 50], ['output', 790, 60]], links: [[0, 1], [1, 2], [2, 3], [3, 4]] },

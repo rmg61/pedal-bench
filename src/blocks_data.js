@@ -353,6 +353,14 @@ var BLOCKS = {
     ],
     wires: [], ports: { inA: 'RA.0', inB: 'RB.0', out: 'VR1.1' }, portLabels: { inA: 'A wet', inB: 'B clean' }, knobs: [['VR1', 'Blend']] },
 
+  gate: { name: 'Noise gate', cat: 'Utility', desc: 'Mutes the signal when you stop playing, so hum and hiss (made much louder by fuzz and distortion) don’t fill the gaps — like a Boss NS-2 or ISP Decimator. Threshold sets how loud the signal must be to open it; Decay sets how quickly it fades shut after a note. Put it first, or right after a high-gain block. Turn on “Hum & hiss” in the Play panel to hear what it removes.',
+    parts: [
+      ['cap', 'Cin', 40, 100, 0, 0, { value: '100n' }], ['resistor', 'R1', 80, 140, 1, 0, { value: '1M' }], ['gnd', 'G1', 80, 200, 0, 0, {}],
+      ['gate', 'NG', 120, 100, 0, 0, { thr: 6, decay: 4, name: 'Gate' }]
+    ],
+    wires: [],
+    ports: { in: 'Cin.0', out: 'NG.1' }, knobs: [['NG', 'Threshold', 'thr'], ['NG', 'Decay', 'decay']] },
+
   clipper: { name: 'Diode clipper', cat: 'Utility', desc: 'A pair of diodes to ground with an on/off switch. Pick the diode type. Diodes only clip signals bigger than their turn-on voltage (about 0.6 V silicon, 0.3 V germanium, 1.6 V LED), so put it after a boost or gain stage — straight from the guitar it barely does anything.',
     parts: [
       ['resistor', 'R1', 40, 100, 0, 0, { value: '4.7k' }], ['switch', 'SW', 80, 140, 1, 0, { on: true, name: 'Clip' }],
@@ -376,7 +384,7 @@ var DIODE_CHOICES = [['1N4148', 'Silicon'], ['1N34A', 'Germanium'], ['LED red', 
 })();
 
 function blkNextRef(circuit, type) {
-  var pre = { resistor: 'R', cap: 'C', ecap: 'C', pot: 'VR', inductor: 'L', diode: 'D', led: 'D', npn: 'Q', pnp: 'Q', jfet: 'Q', opamp: 'U', injack: 'J', outjack: 'J', gnd: 'G', vcc: 'V', switch: 'SW', delay: 'DL', predelay: 'PD', crusher: 'IC', revreverb: 'IC', lfo: 'LFO', envf: 'ENV', vcr: 'OTA' }[type], mx = 0;
+  var pre = { resistor: 'R', cap: 'C', ecap: 'C', pot: 'VR', inductor: 'L', diode: 'D', led: 'D', npn: 'Q', pnp: 'Q', jfet: 'Q', opamp: 'U', injack: 'J', outjack: 'J', gnd: 'G', vcc: 'V', switch: 'SW', delay: 'DL', gate: 'NG', predelay: 'PD', crusher: 'IC', revreverb: 'IC', lfo: 'LFO', envf: 'ENV', vcr: 'OTA' }[type], mx = 0;
   circuit.parts.forEach(function (p) { if (p.ref && p.ref.indexOf(pre) === 0) { var n = parseInt(p.ref.slice(pre.length), 10); if (n > mx) mx = n; } });
   return pre + (mx + 1);
 }
@@ -390,7 +398,7 @@ function blkInstantiate(circuit, type, bx, by, newId, bid) {
   T.parts.forEach(function (p) {
     var id = 'p' + newId();
     var props = JSON.parse(JSON.stringify(p[6]));
-    var def = {}; ['pos', 'on', 'time', 'repeats', 'mix', 'bits', 'rate', 'decay', 'sens'].forEach(function (k) { if (props[k] != null) def[k] = props[k]; });
+    var def = {}; ['pos', 'on', 'time', 'repeats', 'mix', 'bits', 'rate', 'decay', 'sens', 'thr'].forEach(function (k) { if (props[k] != null) def[k] = props[k]; });
     circuit.parts.push({ id: id, type: p[0], ref: blkNextRef(circuit, p[0]), x: p[2] + ox, y: p[3] + oy, rot: p[4], flip: !!p[5], props: props, blk: bid, def: def });
     map[p[1]] = id;
   });
@@ -413,7 +421,7 @@ function blkSig(circuit, blk) {
   Object.keys(blk.map || {}).sort().forEach(function (r) {
     var p = byId[blk.map[r]];
     if (!p || p.blk !== blk.id) { out.push(r + ':gone'); return; }
-    var pr = {}; Object.keys(p.props || {}).forEach(function (k) { if (['pos', 'name', 'on', 'time', 'repeats', 'mix', 'bits', 'rate', 'decay', 'sens'].indexOf(k) < 0) pr[k] = p.props[k]; });
+    var pr = {}; Object.keys(p.props || {}).forEach(function (k) { if (['pos', 'name', 'on', 'time', 'repeats', 'mix', 'bits', 'rate', 'decay', 'sens', 'thr'].indexOf(k) < 0) pr[k] = p.props[k]; });
     out.push(r + ':' + p.type + JSON.stringify(pr));
   });
   circuit.parts.forEach(function (p) { if (p.blk === blk.id && !inv[p.id]) out.push('extra:' + p.type); });

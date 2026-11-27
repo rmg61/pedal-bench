@@ -344,6 +344,7 @@ details.more{margin-top:6px}details.more summary{cursor:pointer;color:var(--dim)
       <div class="row" style="margin-top:10px"><label>Volume</label><input type="range" id="volSl" min="0" max="1" step="0.01" value="0.85"></div>
       <div class="row" style="flex-wrap:wrap;gap:12px">
         <label class="chk" title="Filters the sound like a guitar speaker so distortion isn't harsh"><input type="checkbox" id="cabChk" checked> Speaker sound</label>
+        <label class="chk" title="Adds realistic 60 Hz hum and hiss from the pickups, so you can hear what high gain does to noise and what a noise gate removes"><input type="checkbox" id="noiseChk"> Hum &amp; hiss</label>
         <label class="chk" title="Plays pedal and clean guitar at the same loudness so you hear tone, not level"><input type="checkbox" id="matchChk"> Match loudness</label>
       </div>
     </div>
@@ -413,6 +414,11 @@ function sigm(z, k) { var u = z / k; if (u > 30) return 1; if (u < -30) return 0
 function dspInit(e, fs) {
   e.go = 1 / 100; e.wet = 0; e.dryG = 1;
   if (e.kind === 'pre') { e.D = Math.max(1, Math.round((e.ms || 0) / 1000 * fs)); e.buf = new Float64Array(e.D); e.idx = 0; }
+  if (e.kind === 'gate') {
+    // noise gate: peak detector -> open/close with hysteresis and hold -> smooth gain (fast attack, Decay release)
+    e.fs = fs; e.env = 0; e.g = 0; e.xp = 0; e.dcm = 0; e.open = false; e.hold = 0; e.holdN = Math.round(0.03 * fs);
+    e.aEnvUp = 1 - Math.exp(-1 / (0.0003 * fs)); e.aEnvDn = 1 - Math.exp(-1 / (0.015 * fs)); e.aOpen = 1 - Math.exp(-1 / (0.0008 * fs)); e.aDc = 1 - Math.exp(-2 * Math.PI * 10 / fs);
+  }
   if (e.kind === 'delay') { if (e.ms) e.D = Math.max(1, Math.round(e.ms / 1000 * fs)); e.buf = new Float64Array(Math.max(1, e.D)); e.idx = 0; e.f = 0; e.al = 1 - Math.exp(-2 * Math.PI * 3200 / fs); }
   else if (e.kind === 'crush') { e.cnt = 0; e.held = 0; e.lp = 0; }
   else if (e.kind === 'revrev') {
@@ -428,6 +434,7 @@ function dspInit(e, fs) {
 }
 function dspPre(e) {
   if (e.kind === 'pre') { e.wet = e.buf[e.idx]; e.dryG = 0; }   // pure delay: only the delayed signal comes out
+  if (e.kind === 'gate') { e.wet = e.g * e.xp; e.dryG = 0; }      // one sample behind the input: inaudible, keeps the solver linear
   if (e.kind === 'delay') { e.f += e.al * (e.buf[e.idx] - e.f); e.wet = e.mix * e.f; e.dryG = 1; }
   else if (e.kind === 'crush') { e.dryG = 1 - e.mix; e.wet = e.mix * e.held; }
   else if (e.kind === 'revrev') {
@@ -456,6 +463,15 @@ function dspResize(e, fs, ms) {
 }
 function dspPush(e, x) {
   if (e.kind === 'pre') { e.buf[e.idx] = x; if (++e.idx >= e.D) e.idx = 0; }
+  if (e.kind === 'gate') {
+    e.dcm += e.aDc * (x - e.dcm); var xa = x - e.dcm, r = xa < 0 ? -xa : xa;
+    e.env += (r > e.env ? e.aEnvUp : e.aEnvDn) * (r - e.env);
+    if (e.env > e.thr) { e.open = true; e.hold = e.holdN; }
+    else if (e.env < e.thr * 0.5) { if (e.hold > 0) e.hold--; else e.open = false; }   // 6 dB hysteresis + 30 ms hold: no chatter
+    if (e._rel !== e.rel) { e._rel = e.rel; e.aRel = 1 - Math.exp(-1 / (Math.max(0.002, e.rel) * e.fs)); }
+    var tg = e.open ? 1 : 0; e.g += (tg > e.g ? e.aOpen : e.aRel) * (tg - e.g);
+    e.xp = xa;
+  }
   if (e.kind === 'delay') { var sv = x + e.fb * e.f; e.buf[e.idx] = 1.5 * Math.tanh(sv / 1.5); if (++e.idx >= e.D) e.idx = 0; }
   else if (e.kind === 'crush') {
     if (++e.cnt >= e.N) { e.cnt = 0; var q = Math.pow(2, e.bits - 1), xc = Math.max(-1, Math.min(1, x / 0.4)); e.held = 0.4 * Math.round(xc * q) / q; }
@@ -932,7 +948,7 @@ function makeEngine(job) {
         case 'ENV': e.gain = s.gain; e.rel = s.rel; e.att = s.att; break;
         case 'VCR': e.rmin = s.rmin; e.rmax = s.rmax; break;
         case 'DSP':
-          e.mix = s.mix; if (s.fb != null) e.fb = s.fb; if (s.damp != null) e.damp = s.damp; if (s.bits != null) e.bits = s.bits; if (s.N != null) e.N = s.N;
+          e.mix = s.mix; if (s.fb != null) e.fb = s.fb; if (s.damp != null) e.damp = s.damp; if (s.bits != null) e.bits = s.bits; if (s.N != null) e.N = s.N; if (s.thr != null) e.thr = s.thr; if (s.rel != null) e.rel = s.rel;
           if ((s.kind === 'delay' || s.kind === 'revrev' || s.kind === 'pre') && s.ms !== e.ms) dspResize(e, fs, s.ms);
           break;
       }
@@ -1155,6 +1171,8 @@ function revMs(t) { return 200 + 100 * Math.max(0, Math.min(10, t)); }
 function envGain(t) { return 60 * Math.pow(10, (Math.max(0, Math.min(10, t)) - 5) / 8); }
 function envRelMs(t) { return 40 * Math.pow(15, Math.max(0, Math.min(10, t)) / 10); }
 function lfoHz(t) { return 0.1 * Math.exp(Math.log(80) * Math.max(0, Math.min(10, t)) / 10); }
+function gateThrDb(t) { return -80 + 6 * Math.max(0, Math.min(10, t)); }   // noise gate threshold: -80 to -20 dBV (peak)
+function gateRelMs(t) { return 10 * Math.pow(60, Math.max(0, Math.min(10, t)) / 10); } // 10-600 ms close time
 function preMs(t) { return 25 * Math.max(0, Math.min(10, t)); }   // pre-delay: 0-250 ms, linear
 function delayMs(t) { return 30 * Math.exp(Math.log(800 / 30) * Math.max(0, Math.min(10, t)) / 10); }
 function potTaper(p, taper) {
@@ -1178,7 +1196,7 @@ var PINDEF = {
   opamp: [[-40, -20], [-40, 20], [40, 0]],
   pot: [[-40, 0], [0, 40], [40, 0]],
   switch: [[-40, 0], [40, 0]],
-  delay: [[-40, 0], [40, 0]], predelay: [[-40, 0], [40, 0]], crusher: [[-40, 0], [40, 0]], revreverb: [[-40, 0], [40, 0]],
+  delay: [[-40, 0], [40, 0]], gate: [[-40, 0], [40, 0]], predelay: [[-40, 0], [40, 0]], crusher: [[-40, 0], [40, 0]], revreverb: [[-40, 0], [40, 0]],
   lfo: [[40, 0]], envf: [[-40, 0], [40, 0]], vcr: [[-40, 0], [40, 0], [0, 40]],
   injack: [[40, 0]],
   outjack: [[-40, 0]],
@@ -1191,7 +1209,7 @@ var PINNAMES = {
   npn: ['base', 'collector', 'emitter'], pnp: ['base', 'collector', 'emitter'],
   jfet: ['gate', 'drain', 'source'], opamp: ['+ input', '− input', 'output'],
   pot: ['lug 1', 'wiper (lug 2)', 'lug 3'], switch: ['1', '2'],
-  delay: ['in', 'out'], predelay: ['in', 'out'], crusher: ['in', 'out'], revreverb: ['in', 'out'], lfo: ['out'], envf: ['in', 'out'], vcr: ['1', '2', 'control'], injack: ['tip'], outjack: ['tip'], gnd: ['ground'], vcc: ['+V']
+  delay: ['in', 'out'], gate: ['in', 'out'], predelay: ['in', 'out'], crusher: ['in', 'out'], revreverb: ['in', 'out'], lfo: ['out'], envf: ['in', 'out'], vcr: ['1', '2', 'control'], injack: ['tip'], outjack: ['tip'], gnd: ['ground'], vcc: ['+V']
 };
 
 function xform(part, lx, ly) {
@@ -1299,6 +1317,7 @@ function buildNetlist(circuit, vcc) {
       }
       case 'switch':
         els.push({ t: 'R', a: N(p, 0), b: N(p, 1), g: pr.on ? 100 : 1e-10 }); break;
+      case 'gate': els.push({ t: 'DSP', kind: 'gate', a: N(p, 0), o: N(p, 1), thr: Math.pow(10, gateThrDb(pr.thr == null ? 6 : pr.thr) / 20), rel: gateRelMs(pr.decay == null ? 4 : pr.decay) / 1000, mix: 1 }); break;
       case 'predelay': els.push({ t: 'DSP', kind: 'pre', a: N(p, 0), o: N(p, 1), ms: preMs(pr.time == null ? 4 : pr.time), mix: 1 }); break;
       case 'delay': {
         var dms = delayMs(pr.time == null ? 5 : pr.time);
@@ -1919,6 +1938,14 @@ var BLOCKS = {
     ],
     wires: [], ports: { inA: 'RA.0', inB: 'RB.0', out: 'VR1.1' }, portLabels: { inA: 'A wet', inB: 'B clean' }, knobs: [['VR1', 'Blend']] },
 
+  gate: { name: 'Noise gate', cat: 'Utility', desc: 'Mutes the signal when you stop playing, so hum and hiss (made much louder by fuzz and distortion) don’t fill the gaps — like a Boss NS-2 or ISP Decimator. Threshold sets how loud the signal must be to open it; Decay sets how quickly it fades shut after a note. Put it first, or right after a high-gain block. Turn on “Hum & hiss” in the Play panel to hear what it removes.',
+    parts: [
+      ['cap', 'Cin', 40, 100, 0, 0, { value: '100n' }], ['resistor', 'R1', 80, 140, 1, 0, { value: '1M' }], ['gnd', 'G1', 80, 200, 0, 0, {}],
+      ['gate', 'NG', 120, 100, 0, 0, { thr: 6, decay: 4, name: 'Gate' }]
+    ],
+    wires: [],
+    ports: { in: 'Cin.0', out: 'NG.1' }, knobs: [['NG', 'Threshold', 'thr'], ['NG', 'Decay', 'decay']] },
+
   clipper: { name: 'Diode clipper', cat: 'Utility', desc: 'A pair of diodes to ground with an on/off switch. Pick the diode type. Diodes only clip signals bigger than their turn-on voltage (about 0.6 V silicon, 0.3 V germanium, 1.6 V LED), so put it after a boost or gain stage — straight from the guitar it barely does anything.',
     parts: [
       ['resistor', 'R1', 40, 100, 0, 0, { value: '4.7k' }], ['switch', 'SW', 80, 140, 1, 0, { on: true, name: 'Clip' }],
@@ -1942,7 +1969,7 @@ var DIODE_CHOICES = [['1N4148', 'Silicon'], ['1N34A', 'Germanium'], ['LED red', 
 })();
 
 function blkNextRef(circuit, type) {
-  var pre = { resistor: 'R', cap: 'C', ecap: 'C', pot: 'VR', inductor: 'L', diode: 'D', led: 'D', npn: 'Q', pnp: 'Q', jfet: 'Q', opamp: 'U', injack: 'J', outjack: 'J', gnd: 'G', vcc: 'V', switch: 'SW', delay: 'DL', predelay: 'PD', crusher: 'IC', revreverb: 'IC', lfo: 'LFO', envf: 'ENV', vcr: 'OTA' }[type], mx = 0;
+  var pre = { resistor: 'R', cap: 'C', ecap: 'C', pot: 'VR', inductor: 'L', diode: 'D', led: 'D', npn: 'Q', pnp: 'Q', jfet: 'Q', opamp: 'U', injack: 'J', outjack: 'J', gnd: 'G', vcc: 'V', switch: 'SW', delay: 'DL', gate: 'NG', predelay: 'PD', crusher: 'IC', revreverb: 'IC', lfo: 'LFO', envf: 'ENV', vcr: 'OTA' }[type], mx = 0;
   circuit.parts.forEach(function (p) { if (p.ref && p.ref.indexOf(pre) === 0) { var n = parseInt(p.ref.slice(pre.length), 10); if (n > mx) mx = n; } });
   return pre + (mx + 1);
 }
@@ -1956,7 +1983,7 @@ function blkInstantiate(circuit, type, bx, by, newId, bid) {
   T.parts.forEach(function (p) {
     var id = 'p' + newId();
     var props = JSON.parse(JSON.stringify(p[6]));
-    var def = {}; ['pos', 'on', 'time', 'repeats', 'mix', 'bits', 'rate', 'decay', 'sens'].forEach(function (k) { if (props[k] != null) def[k] = props[k]; });
+    var def = {}; ['pos', 'on', 'time', 'repeats', 'mix', 'bits', 'rate', 'decay', 'sens', 'thr'].forEach(function (k) { if (props[k] != null) def[k] = props[k]; });
     circuit.parts.push({ id: id, type: p[0], ref: blkNextRef(circuit, p[0]), x: p[2] + ox, y: p[3] + oy, rot: p[4], flip: !!p[5], props: props, blk: bid, def: def });
     map[p[1]] = id;
   });
@@ -1979,7 +2006,7 @@ function blkSig(circuit, blk) {
   Object.keys(blk.map || {}).sort().forEach(function (r) {
     var p = byId[blk.map[r]];
     if (!p || p.blk !== blk.id) { out.push(r + ':gone'); return; }
-    var pr = {}; Object.keys(p.props || {}).forEach(function (k) { if (['pos', 'name', 'on', 'time', 'repeats', 'mix', 'bits', 'rate', 'decay', 'sens'].indexOf(k) < 0) pr[k] = p.props[k]; });
+    var pr = {}; Object.keys(p.props || {}).forEach(function (k) { if (['pos', 'name', 'on', 'time', 'repeats', 'mix', 'bits', 'rate', 'decay', 'sens', 'thr'].indexOf(k) < 0) pr[k] = p.props[k]; });
     out.push(r + ':' + p.type + JSON.stringify(pr));
   });
   circuit.parts.forEach(function (p) { if (p.blk === blk.id && !inv[p.id]) out.push('extra:' + p.type); });
@@ -2038,6 +2065,7 @@ var BIN = [
     { key: 'opa124', type: 'opamp', name: 'OPA124', ds: 'Precision FET (needs 10 V+)', props: { model: 'OPA124' } },
     { key: 'lm308', type: 'opamp', name: 'LM308', ds: 'Slow, gritty distortion', props: { model: 'LM308' } },
     { key: 'lm741', type: 'opamp', name: 'LM741', ds: 'Old general-purpose', props: { model: 'LM741' } },
+    { key: 'gate', type: 'gate', name: 'Noise gate chip', ds: 'Mutes the signal below a threshold (hum & hiss)', props: { thr: 6, decay: 4, name: 'Gate' } },
     { key: 'predelay', type: 'predelay', name: 'Pre-delay chip', ds: 'Pure delay 0–250 ms, no repeats (before a reverb)', props: { time: 4, name: 'Pre-delay' } },
     { key: 'delay', type: 'delay', name: 'Delay chip', ds: 'Echo chip (modelled), like a PT2399 module', props: { time: 6, repeats: 4, mix: 5, name: 'Delay' } },
     { key: 'crusher', type: 'crusher', name: 'Bit crusher chip', ds: 'Lo-fi digital chip (modelled)', props: { bits: 6, rate: 5, mix: 10, name: 'Crusher' } },
@@ -2054,11 +2082,11 @@ var BIN = [
     { key: 'switch', type: 'switch', name: 'Toggle switch', ds: 'On/off, e.g. clipping select', props: { on: true, name: 'Switch' } }
   ] }
 ];
-var TYPE_NAME = { resistor: 'Resistor', cap: 'Film capacitor', ecap: 'Electrolytic capacitor', pot: 'Potentiometer', inductor: 'Inductor', diode: 'Diode', led: 'LED', npn: 'NPN transistor', pnp: 'PNP transistor', jfet: 'N-channel JFET', opamp: 'Op-amp', injack: 'Input jack', outjack: 'Output jack', gnd: 'Ground', vcc: '+V supply', switch: 'Toggle switch', delay: 'Delay chip', predelay: 'Pre-delay chip', crusher: 'Bit crusher chip', revreverb: 'Reverse reverb chip', lfo: 'LFO (low-frequency oscillator)', envf: 'Envelope follower', vcr: 'OTA / voltage-controlled resistor' };
-var REF_PREFIX = { resistor: 'R', cap: 'C', ecap: 'C', pot: 'VR', inductor: 'L', diode: 'D', led: 'D', npn: 'Q', pnp: 'Q', jfet: 'Q', opamp: 'U', injack: 'J', outjack: 'J', gnd: 'G', vcc: 'V', switch: 'SW', delay: 'DL', predelay: 'PD', crusher: 'IC', revreverb: 'IC', lfo: 'LFO', envf: 'ENV', vcr: 'OTA' };
+var TYPE_NAME = { resistor: 'Resistor', cap: 'Film capacitor', ecap: 'Electrolytic capacitor', pot: 'Potentiometer', inductor: 'Inductor', diode: 'Diode', led: 'LED', npn: 'NPN transistor', pnp: 'PNP transistor', jfet: 'N-channel JFET', opamp: 'Op-amp', injack: 'Input jack', outjack: 'Output jack', gnd: 'Ground', vcc: '+V supply', switch: 'Toggle switch', delay: 'Delay chip', gate: 'Noise gate chip', predelay: 'Pre-delay chip', crusher: 'Bit crusher chip', revreverb: 'Reverse reverb chip', lfo: 'LFO (low-frequency oscillator)', envf: 'Envelope follower', vcr: 'OTA / voltage-controlled resistor' };
+var REF_PREFIX = { resistor: 'R', cap: 'C', ecap: 'C', pot: 'VR', inductor: 'L', diode: 'D', led: 'D', npn: 'Q', pnp: 'Q', jfet: 'Q', opamp: 'U', injack: 'J', outjack: 'J', gnd: 'G', vcc: 'V', switch: 'SW', delay: 'DL', gate: 'NG', predelay: 'PD', crusher: 'IC', revreverb: 'IC', lfo: 'LFO', envf: 'ENV', vcr: 'OTA' };
 var BBOX = { resistor: [-30, -14, 60, 28], cap: [-24, -18, 48, 36], ecap: [-24, -20, 48, 40], inductor: [-30, -12, 60, 22], diode: [-24, -14, 48, 28], led: [-24, -26, 48, 40],
   npn: [-30, -26, 56, 52], pnp: [-30, -26, 56, 52], jfet: [-30, -26, 56, 52], opamp: [-32, -36, 64, 72], pot: [-30, -14, 60, 46], switch: [-26, -20, 52, 30],
-  delay: [-30, -20, 60, 40], predelay: [-30, -20, 60, 40], crusher: [-30, -20, 60, 40], revreverb: [-30, -20, 60, 40], lfo: [-26, -18, 52, 36], envf: [-30, -18, 60, 36], vcr: [-30, -14, 60, 40], injack: [-26, -16, 46, 32], outjack: [-20, -16, 46, 32], gnd: [-16, -12, 32, 28], vcc: [-16, -24, 32, 36] };
+  delay: [-30, -20, 60, 40], gate: [-30, -20, 60, 40], predelay: [-30, -20, 60, 40], crusher: [-30, -20, 60, 40], revreverb: [-30, -20, 60, 40], lfo: [-26, -18, 52, 36], envf: [-30, -18, 60, 36], vcr: [-30, -14, 60, 40], injack: [-26, -16, 46, 32], outjack: [-20, -16, 46, 32], gnd: [-16, -12, 32, 28], vcc: [-16, -24, 32, 36] };
 var VALUE_PRESETS = {
   resistor: ['100', '470', '1k', '2.2k', '4.7k', '10k', '22k', '33k', '47k', '100k', '220k', '470k', '1M', '2.2M'],
   cap: ['100p', '470p', '1n', '2.2n', '4.7n', '10n', '22n', '47n', '100n', '220n', '470n', '1u'],
@@ -2071,6 +2099,7 @@ var UNIT = { resistor: 'Ω', cap: 'F', ecap: 'F', inductor: 'H', pot: 'Ω' };
 var CHIP_KNOBS = {
   delay: [['time', 'Time', 6], ['repeats', 'Repeats', 4], ['mix', 'Mix', 5]],
   predelay: [['time', 'Time', 4]],
+  gate: [['thr', 'Threshold', 6], ['decay', 'Decay', 4]],
   crusher: [['bits', 'Bits', 6], ['rate', 'Rate', 5], ['mix', 'Mix', 10]],
   revreverb: [['time', 'Length', 5], ['decay', 'Decay', 6], ['mix', 'Level', 7]],
   lfo: [['rate', 'Rate', 4]],
@@ -2079,6 +2108,8 @@ var CHIP_KNOBS = {
 function knobText(type, prop, v) {
   v = v == null ? 5 : +v;
   if (type === 'predelay' && prop === 'time') return Math.round(preMs(v)) + ' ms';
+  if (type === 'gate' && prop === 'thr') return Math.round(gateThrDb(v)) + ' dB';
+  if (type === 'gate' && prop === 'decay') return Math.round(gateRelMs(v)) + ' ms';
   if (type === 'delay' && prop === 'time') return Math.round(delayMs(v)) + ' ms';
   if (type === 'revreverb' && prop === 'time') return Math.round(revMs(v)) + ' ms';
   if (type === 'crusher' && prop === 'bits') return crushBits(v) + ' bit';
@@ -2118,6 +2149,7 @@ function symbol(p) {
     case 'lfo': return '<circle class="jackbody" cx="0" cy="0" r="17"/><path class="sym" d="M17 0H40"/><path class="sym" style="stroke-width:1.5" d="M-11 4L-5.5 -6L0 4L5.5 -6L11 4"/>';
     case 'envf': return '<rect class="body" x="-24" y="-16" width="48" height="32" rx="4"/><path class="sym" d="M-40 0H-24M24 0H40"/><path class="sym" style="stroke-width:1.5" d="M-15 8L-10 -8L-6 2L-2 -3L3 8L14 8"/>';
     case 'vcr': return '<path class="sym" d="M-40 0H-24L-20 -8L-12 8L-4 -8L4 8L12 -8L20 8L24 0H40M0 40V14"/>' + arrowPoly([[-14, 12], [14, -12], [10, -4]]) + '<path class="sym" style="stroke-width:1.4" d="M-14 12L12 -10"/>';
+    case 'gate': return '<rect class="jackbody" x="-28" y="-18" width="56" height="36" rx="4"/><path class="sym" d="M-40 0H-28M28 0H40"/><path class="sym" style="stroke-width:1.5" d="M-18 6H-8V-6H8V6H18"/>';
     case 'predelay': return '<rect class="jackbody" x="-28" y="-18" width="56" height="36" rx="4"/><path class="sym" d="M-40 0H-28M28 0H40"/><path class="sym" style="stroke-width:1.5" d="M-18 6h12v-10h24"/>';
     case 'delay': return '<rect class="jackbody" x="-28" y="-18" width="56" height="36" rx="4"/><path class="sym" d="M-40 0H-28M28 0H40"/><path class="sym" style="stroke-width:1.5" d="M-18 6h6v-10h6v10h6v-10h6v10h6"/>';
     case 'vcc': return '<path class="sym" d="M0 20V0M-12 0H12"/>';
@@ -2381,7 +2413,7 @@ function revertBlock(b) {
   var links = circuit.wires.filter(function (w) { return w.link && (w.lf === b.id || w.lt === b.id); });
   deleteBlock(b);
   var nb = blkInstantiate(circuit, b.type, b.x, b.y, newIdFn, b.id);
-  Object.keys(keep).forEach(function (r) { var p = partById(nb.map[r]); if (p) ['pos', 'on', 'time', 'repeats', 'mix', 'bits', 'rate', 'decay', 'sens'].forEach(function (k) { if (keep[r][k] != null) p.props[k] = keep[r][k]; }); });
+  Object.keys(keep).forEach(function (r) { var p = partById(nb.map[r]); if (p) ['pos', 'on', 'time', 'repeats', 'mix', 'bits', 'rate', 'decay', 'sens', 'thr'].forEach(function (k) { if (keep[r][k] != null) p.props[k] = keep[r][k]; }); });
   nb.opts = b.opts || {}; applyDiode(nb);
   links.forEach(function (w) {
     if (w.lf === b.id) w.a = nb.ports.out;
@@ -2777,6 +2809,7 @@ var BLOCK_PRESETS = {
   delaymix: { name: 'Blocks: Buffered overdrive + delay', blocks: [['input', 0, 160], ['inbuf', 160, 150], ['overdrive', 370, 150, { VRL: 5.2 }], ['delay', 580, 150], ['outamp', 790, 150], ['output', 1000, 160]], links: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5]] },
   parallel: { name: 'Blocks: Mixer (clean, fuzz, delay)', blocks: [['input', 0, 200], ['inbuf', 160, 190], ['fuzz', 380, 20], ['delay', 380, 360], ['mixer', 600, 170], ['output', 920, 230]], links: [[0, 1], [1, 2], [1, 3], [1, 4, 'inA'], [2, 4, 'inB'], [3, 4, 'inC'], [4, 5]] },
   phaser: { name: 'Blocks: Small Stone–style phaser', blocks: [['input', 0, 60], ['inbuf', 160, 50], ['phaser', 370, 50], ['volume', 580, 50, { VR1: 10 }], ['output', 790, 60]], links: [[0, 1], [1, 2], [2, 3], [3, 4]] },
+  gatefuzz: { name: 'Blocks: Noise gate + fuzz (turn on Hum & hiss)', blocks: [['input', 0, 60], ['gate', 160, 30], ['fuzz', 370, 30], ['output', 580, 60]], links: [[0, 1], [1, 2], [2, 3]] },
   predelayrev: { name: 'Blocks: Pre-delay + reverse reverb', blocks: [['input', 0, 190], ['hizbuf', 160, 180], ['predelay', 380, 20], ['revreverb', 590, 20], ['wettone', 800, 20], ['wetmix', 1010, 0], ['wetdry', 1240, 180], ['output', 1450, 210]], links: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5, 'inA'], [5, 6, 'inA'], [1, 6, 'inB'], [6, 7]] },
   reverse: { name: 'Blocks: Reverse reverb (wet/dry)', blocks: [['input', 0, 190], ['hizbuf', 160, 180], ['revreverb', 380, 20], ['wettone', 590, 20], ['wetmix', 800, 0], ['wetdry', 1030, 180], ['output', 1240, 210]], links: [[0, 1], [1, 2], [2, 3], [3, 4, 'inA'], [4, 5, 'inA'], [1, 5, 'inB'], [5, 6]] },
   crush: { name: 'Blocks: Bit crusher fuzz', blocks: [['input', 0, 60], ['fuzz', 160, 50, { VR2: 2.3 }], ['crusher', 370, 50], ['lowpass', 580, 50], ['output', 790, 60]], links: [[0, 1], [1, 2], [2, 3], [3, 4]] },
@@ -2917,6 +2950,7 @@ function partLabels(p) {
     case 'injack': txt(-10, 1, 'IN', 'big'); txt(-10, -22, 'guitar', 'ref'); break;
     case 'outjack': txt(10, 1, 'OUT', 'big'); txt(10, -22, 'to amp', 'ref'); break;
     case 'vcc': txt(0, -10, '+' + supply + 'V', 'big'); break;
+    case 'gate': side(0, -32, 'GATE ' + knobText('gate', 'thr', pr.thr) + ' · ' + knobText('gate', 'decay', pr.decay), p.ref, 'knob'); break;
     case 'predelay': side(0, -32, 'PRE-DELAY ' + Math.round(preMs(pr.time == null ? 4 : pr.time)) + 'ms', p.ref, 'knob'); break;
     case 'delay': side(0, -32, 'DELAY ' + Math.round(delayMs(pr.time == null ? 5 : pr.time)) + 'ms', p.ref + ' · rep ' + (+(pr.repeats || 0)).toFixed(1) + ' · mix ' + (+(pr.mix || 0)).toFixed(1), 'knob'); break;
     case 'crusher': side(0, -32, 'CRUSH ' + knobText('crusher', 'bits', pr.bits) + ' ' + knobText('crusher', 'rate', pr.rate), p.ref + ' · mix ' + (+(pr.mix == null ? 10 : pr.mix)).toFixed(1), 'knob'); break;
@@ -3223,6 +3257,8 @@ $('resetKnobs').addEventListener('click', resetControls);
 // knobs that show real units (ms, Hz, kHz, bits) take values in those units; plain knobs take 0-10
 function knobReal(type, prop, v) {
   if (type === 'predelay' && prop === 'time') return { v: preMs(v), u: 'ms' };
+  if (type === 'gate' && prop === 'thr') return { v: gateThrDb(v), u: 'dB' };
+  if (type === 'gate' && prop === 'decay') return { v: gateRelMs(v), u: 'ms' };
   if (type === 'delay' && prop === 'time') return { v: delayMs(v), u: 'ms' };
   if (type === 'revreverb' && prop === 'time') return { v: revMs(v), u: 'ms' };
   if (type === 'envf' && prop === 'decay') return { v: envRelMs(v), u: 'ms' };
@@ -3242,6 +3278,7 @@ function parseKnobValue(type, prop, text) {
   if (r0.u === 'ms' && unit === 's') target = n * 1000;
   if (r0.u === 'Hz' && unit === 'khz') target = n * 1000;
   if (r0.u === 'kHz' && unit === 'hz') target = n / 1000;
+  if (r0.u === 'dB' && n > 0) target = -n;   // "50 dB" for a threshold means -50 dB
   // knob mappings are monotonic: pick the position whose value is closest
   var best = 0, bd = 1e18;
   for (var i = 0; i <= 1000; i++) { var pos = i / 100, d = Math.abs(knobReal(type, prop, pos).v - target); if (d < bd - 1e-9) { bd = d; best = pos; } }
@@ -3293,7 +3330,7 @@ $('knobs').addEventListener('click', function (ev) {
   var id = ev.target.dataset.sw; if (!id) return;
   var p = partById(id); pushUndo(); p.props.on = !p.props.on; changed();
 });
-var CTL_KEYS = ['pos', 'on', 'time', 'repeats', 'mix', 'bits', 'rate', 'decay', 'sens'];
+var CTL_KEYS = ['pos', 'on', 'time', 'repeats', 'mix', 'bits', 'rate', 'decay', 'sens', 'thr'];
 function ctlPick(props) { var o = {}; CTL_KEYS.forEach(function (k) { if (props && props[k] != null) o[k] = props[k]; }); return o; }
 // Center detent: within ±0.4 of the middle, knobs and sliders click into 5
 function detent(v) { return Math.abs(v - 5) < 0.4 ? 5 : v; }
@@ -3373,6 +3410,10 @@ function renderInspector() {
   if (p.type === 'vcr') {
     h += '<div class="desc">A resistance set by the voltage on its control pin: 0 V gives the low value, 5 V the high value (sweeping smoothly in between). This is how OTA chips like the CA3094/LM13700 act in phasers.</div>';
     h += '<div class="row"><label>Low</label><input type="text" id="iRmin" value="' + esc(pr.rmin || '2.2k') + '"></div><div class="row"><label>High</label><input type="text" id="iRmax" value="' + esc(pr.rmax || '47k') + '"></div>';
+  }
+  if (p.type === 'gate') {
+    h += '<div class="desc">A noise gate chip, modelled as one part (like the VCA and detector in a Boss NS-2): it lets the signal through while it is louder than the threshold, and fades it to silence (over the Decay time) once you stop playing. It opens in under a millisecond and stays open 30 ms after the signal drops, closing only 6 dB below the threshold so it doesn’t chatter.</div>';
+    h += '<div class="bias">Threshold ' + knobText('gate', 'thr', pr.thr) + 'V peak · Decay ' + knobText('gate', 'decay', pr.decay) + '</div>';
   }
   if (p.type === 'predelay') {
     h += '<div class="desc">A pre-delay chip, modelled as one part: it outputs exactly what went in, a set time later (0–250 ms). No repeats, no tone change and no dry signal. Use it ahead of a reverb in a wet path.</div>';
@@ -3493,7 +3534,7 @@ function midiName(m) { return NOTE_NAMES[m % 12] + (Math.floor(m / 12) - 1); }
 var PICK = { soft: { hardness: 0.2, pickPos: 0.2 }, med: { hardness: 0.55, pickPos: 0.15 }, hard: { hardness: 0.9, pickPos: 0.12 } };
 var rec = null; // {data: Float32Array (peak 1), name}
 function makeInput() {
-  var key = input.mode + '|' + (input.mode === 'note' ? input.note : input.mode === 'chord' ? input.chord : input.mode === 'riff' ? input.riff : (rec ? rec.name + rec.data.length : 'none')) + '|' + input.level + '|' + input.pickup + '|' + input.pick;
+  var key = input.mode + '|' + (input.mode === 'note' ? input.note : input.mode === 'chord' ? input.chord : input.mode === 'riff' ? input.riff : (rec ? rec.name + rec.data.length : 'none')) + '|' + input.level + '|' + input.pickup + '|' + input.pick + '|' + $('noiseChk').checked;
   if (key === inputKey && inputSig) return inputSig;
   var f;
   if (input.mode === 'rec') {
@@ -3507,10 +3548,23 @@ function makeInput() {
     var pk = PICK[input.pick] || PICK.med;
     f = GTR.render(notes, { level: input.level, hardness: pk.hardness, pickPos: pk.pickPos, pickup: input.pickup, dur: DUR, seed: 3 + notes.length });
   }
+  if ($('noiseChk').checked) f = addPickupNoise(f);
   inputSig = f; inputKey = key;
   var ms = Math.floor(f.length / FS * 1000) - 25, sl = $('posSl');
   sl.max = ms; if (+sl.value > ms) { sl.value = Math.min(250, ms); $('posTxt').textContent = sl.value + ' ms'; }
   return f;
+}
+// Realistic pickup noise: 60 Hz mains hum (single coils pick up far more than humbuckers) plus hiss.
+function addPickupNoise(f) {
+  var g = new Float32Array(f), sc = /-sc$/.test(input.pickup), hum = sc ? 1.5e-3 : 0.25e-3, hissRms = 0.15e-3;
+  var seed = 12345, lp = 0, al = 1 - Math.exp(-2 * Math.PI * 5000 / FS);
+  for (var i = 0; i < g.length; i++) {
+    seed = (seed * 16807) % 2147483647; var wn = (seed / 2147483647 - 0.5) * 3.46;   // unit-variance white noise
+    lp += al * (wn - lp);
+    var t = i / FS, w = 2 * Math.PI * 60 * t;
+    g[i] += hum * (Math.sin(w) + 0.5 * Math.sin(3 * w + 0.4) + 0.3 * Math.sin(5 * w + 1.1)) + hissRms * 1.8 * lp;
+  }
+  return g;
 }
 function loadRecording(file) {
   $('recInfo').textContent = 'Reading ' + file.name + '…';
@@ -4022,6 +4076,7 @@ window.addEventListener('keydown', function (ev) {
 $('volSl').addEventListener('input', function () { if (RT.chain) RT.chain.vol.gain.setTargetAtTime(+this.value, actx.currentTime, 0.02); });
 $('matchChk').addEventListener('change', function () { if (RT.on) { if (RT.kind === 'stream' && RT.worker) RT.worker.postMessage({ type: 'rt-set', match: this.checked, cleanGain: RT.live ? liveCleanGain() : rtCleanGain(makeInput()) }); else rtSwapLoop(); } });
 $('cabChk').addEventListener('change', function () { if (RT.on && RT.chain) { var a = actx, old = RT.chain; RT.chain = outChain(a); if (RT.node) { RT.node.disconnect(); RT.node.connect(RT.chain.input); } if (RT.src) { RT.src.g.disconnect(); RT.src.g.connect(RT.chain.input); } old.vol.disconnect(); } });
+$('noiseChk').addEventListener('change', function () { inputChanged(); });
 
 // ---------- phone layout: tabs, menu, mini transport, pinch zoom ----------
 document.body.dataset.tab = 'board';

@@ -20,6 +20,11 @@ function sigm(z, k) { var u = z / k; if (u > 30) return 1; if (u < -30) return 0
 function dspInit(e, fs) {
   e.go = 1 / 100; e.wet = 0; e.dryG = 1;
   if (e.kind === 'pre') { e.D = Math.max(1, Math.round((e.ms || 0) / 1000 * fs)); e.buf = new Float64Array(e.D); e.idx = 0; }
+  if (e.kind === 'gate') {
+    // noise gate: peak detector -> open/close with hysteresis and hold -> smooth gain (fast attack, Decay release)
+    e.fs = fs; e.env = 0; e.g = 0; e.xp = 0; e.dcm = 0; e.open = false; e.hold = 0; e.holdN = Math.round(0.03 * fs);
+    e.aEnvUp = 1 - Math.exp(-1 / (0.0003 * fs)); e.aEnvDn = 1 - Math.exp(-1 / (0.015 * fs)); e.aOpen = 1 - Math.exp(-1 / (0.0008 * fs)); e.aDc = 1 - Math.exp(-2 * Math.PI * 10 / fs);
+  }
   if (e.kind === 'delay') { if (e.ms) e.D = Math.max(1, Math.round(e.ms / 1000 * fs)); e.buf = new Float64Array(Math.max(1, e.D)); e.idx = 0; e.f = 0; e.al = 1 - Math.exp(-2 * Math.PI * 3200 / fs); }
   else if (e.kind === 'crush') { e.cnt = 0; e.held = 0; e.lp = 0; }
   else if (e.kind === 'revrev') {
@@ -35,6 +40,7 @@ function dspInit(e, fs) {
 }
 function dspPre(e) {
   if (e.kind === 'pre') { e.wet = e.buf[e.idx]; e.dryG = 0; }   // pure delay: only the delayed signal comes out
+  if (e.kind === 'gate') { e.wet = e.g * e.xp; e.dryG = 0; }      // one sample behind the input: inaudible, keeps the solver linear
   if (e.kind === 'delay') { e.f += e.al * (e.buf[e.idx] - e.f); e.wet = e.mix * e.f; e.dryG = 1; }
   else if (e.kind === 'crush') { e.dryG = 1 - e.mix; e.wet = e.mix * e.held; }
   else if (e.kind === 'revrev') {
@@ -63,6 +69,15 @@ function dspResize(e, fs, ms) {
 }
 function dspPush(e, x) {
   if (e.kind === 'pre') { e.buf[e.idx] = x; if (++e.idx >= e.D) e.idx = 0; }
+  if (e.kind === 'gate') {
+    e.dcm += e.aDc * (x - e.dcm); var xa = x - e.dcm, r = xa < 0 ? -xa : xa;
+    e.env += (r > e.env ? e.aEnvUp : e.aEnvDn) * (r - e.env);
+    if (e.env > e.thr) { e.open = true; e.hold = e.holdN; }
+    else if (e.env < e.thr * 0.5) { if (e.hold > 0) e.hold--; else e.open = false; }   // 6 dB hysteresis + 30 ms hold: no chatter
+    if (e._rel !== e.rel) { e._rel = e.rel; e.aRel = 1 - Math.exp(-1 / (Math.max(0.002, e.rel) * e.fs)); }
+    var tg = e.open ? 1 : 0; e.g += (tg > e.g ? e.aOpen : e.aRel) * (tg - e.g);
+    e.xp = xa;
+  }
   if (e.kind === 'delay') { var sv = x + e.fb * e.f; e.buf[e.idx] = 1.5 * Math.tanh(sv / 1.5); if (++e.idx >= e.D) e.idx = 0; }
   else if (e.kind === 'crush') {
     if (++e.cnt >= e.N) { e.cnt = 0; var q = Math.pow(2, e.bits - 1), xc = Math.max(-1, Math.min(1, x / 0.4)); e.held = 0.4 * Math.round(xc * q) / q; }
@@ -539,7 +554,7 @@ function makeEngine(job) {
         case 'ENV': e.gain = s.gain; e.rel = s.rel; e.att = s.att; break;
         case 'VCR': e.rmin = s.rmin; e.rmax = s.rmax; break;
         case 'DSP':
-          e.mix = s.mix; if (s.fb != null) e.fb = s.fb; if (s.damp != null) e.damp = s.damp; if (s.bits != null) e.bits = s.bits; if (s.N != null) e.N = s.N;
+          e.mix = s.mix; if (s.fb != null) e.fb = s.fb; if (s.damp != null) e.damp = s.damp; if (s.bits != null) e.bits = s.bits; if (s.N != null) e.N = s.N; if (s.thr != null) e.thr = s.thr; if (s.rel != null) e.rel = s.rel;
           if ((s.kind === 'delay' || s.kind === 'revrev' || s.kind === 'pre') && s.ms !== e.ms) dspResize(e, fs, s.ms);
           break;
       }

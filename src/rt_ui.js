@@ -217,3 +217,4 @@ window.addEventListener('keydown', function (ev) {
 $('volSl').addEventListener('input', function () { if (RT.chain) RT.chain.vol.gain.setTargetAtTime(+this.value, actx.currentTime, 0.02); });
 $('matchChk').addEventListener('change', function () { if (RT.on) { if (RT.kind === 'stream' && RT.worker) RT.worker.postMessage({ type: 'rt-set', match: this.checked, cleanGain: RT.live ? liveCleanGain() : rtCleanGain(makeInput()) }); else rtSwapLoop(); } });
 $('cabChk').addEventListener('change', function () { if (RT.on && RT.chain) { var a = actx, old = RT.chain; RT.chain = outChain(a); if (RT.node) { RT.node.disconnect(); RT.node.connect(RT.chain.input); } if (RT.src) { RT.src.g.disconnect(); RT.src.g.connect(RT.chain.input); } old.vol.disconnect(); } });
+$('noiseChk').addEventListener('change', function () { inputChanged(); });
