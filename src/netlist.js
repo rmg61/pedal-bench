@@ -205,7 +205,7 @@ function buildNetlist(circuit, vcc) {
         els.push({ t: 'R', a: N(p, 0), b: N(p, 1), g: pr.on ? 100 : 1e-10 }); break;
       case 'delay': {
         var dms = delayMs(pr.time == null ? 5 : pr.time);
-        els.push({ t: 'DSP', kind: 'delay', a: N(p, 0), o: N(p, 1), D: Math.max(1, Math.round(dms / 1000 * 44100)), fb: 0.85 * (pr.repeats == null ? 4 : pr.repeats) / 10, mix: (pr.mix == null ? 5 : pr.mix) / 10 });
+        els.push({ t: 'DSP', kind: 'delay', a: N(p, 0), o: N(p, 1), ms: dms, fb: 0.85 * (pr.repeats == null ? 4 : pr.repeats) / 10, mix: (pr.mix == null ? 5 : pr.mix) / 10 });
         break;
       }
       case 'crusher': {
@@ -215,7 +215,7 @@ function buildNetlist(circuit, vcc) {
       }
       case 'revreverb': {
         var dk = pr.decay == null ? 6 : pr.decay;
-        els.push({ t: 'DSP', kind: 'revrev', a: N(p, 0), o: N(p, 1), L: Math.round(revMs(pr.time == null ? 5 : pr.time) / 1000 * 44100), fb: 0.7 + 0.027 * dk, damp: 0.45 - 0.025 * dk, mix: 1.5 * (pr.mix == null ? 7 : pr.mix) / 10 });
+        els.push({ t: 'DSP', kind: 'revrev', a: N(p, 0), o: N(p, 1), ms: revMs(pr.time == null ? 5 : pr.time), fb: 0.7 + 0.027 * dk, damp: 0.45 - 0.025 * dk, mix: 1.5 * (pr.mix == null ? 7 : pr.mix) / 10 });
         break;
       }
       case 'lfo': els.push({ t: 'LFO', o: N(p, 0), f: lfoHz(pr.rate == null ? 4 : pr.rate), lo: 0, hi: 5 }); break;

@@ -606,6 +606,7 @@ function ctlDefaults(p) {
 }
 function resetControls() {
   var parts = circuit.parts.filter(function (p) { return p.type === 'pot' || p.type === 'switch' || CHIP_KNOBS[p.type]; });
+  if (input.level !== 0.2) { input.level = 0.2; $('levelSl').value = 0.2; $('levelTxt').textContent = '0.20 V'; inputChanged(); }
   if (!parts.length) return;
   pushUndo();
   parts.forEach(function (p) { var d = ctlDefaults(p); for (var k in d) p.props[k] = d[k]; });
