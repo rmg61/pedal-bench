@@ -95,7 +95,9 @@ function expandExample(ex) {
   ex.parts.forEach(function (p, i) {
     var id = 'p' + (i + 1);
     map[p[1]] = id;
-    parts.push({ id: id, type: p[0], ref: p[1], x: p[2], y: p[3], rot: p[4], flip: !!p[5], props: JSON.parse(JSON.stringify(p[6])) });
+    var props = JSON.parse(JSON.stringify(p[6])), def = {};
+    ['pos', 'on', 'time', 'repeats', 'mix', 'bits', 'rate', 'decay'].forEach(function (k) { if (props[k] != null) def[k] = props[k]; });
+    parts.push({ id: id, type: p[0], ref: p[1], x: p[2], y: p[3], rot: p[4], flip: !!p[5], props: props, def: def });
   });
   ex.wires.forEach(function (w, i) {
     var a = w[0].split('.'), b = w[1].split('.');

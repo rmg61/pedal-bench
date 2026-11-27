@@ -147,6 +147,7 @@ function nextRef(type) {
 function addPart(item, x, y) {
   pushUndo();
   var p = { id: 'p' + (nextId++), type: item.type, ref: nextRef(item.type), x: x, y: y, rot: 0, flip: false, props: JSON.parse(JSON.stringify(item.props)) };
+  p.def = ctlPick(p.props);
   if (p.type === 'pot') p.props.name = 'Knob ' + p.ref.slice(2);
   if (p.type === 'switch') p.props.name = 'Switch ' + p.ref.slice(2);
   circuit.parts.push(p);
@@ -554,14 +555,14 @@ function renderKnobs() {
       CHIP_KNOBS[p.type].forEach(function (k) {
         var v = pr[k[0]] == null ? k[2] : pr[k[0]];
         h += '<div class="knob"><div class="top"><span>' + k[1] + '</span><span>' + knobText(p.type, k[0], v) + '</span></div>' +
-          '<input type="range" min="0" max="10" step="0.1" value="' + v + '" data-knob="' + p.id + '" data-prop="' + k[0] + '"><div class="sub">' + bn + p.ref + ' · ' + TYPE_NAME[p.type] + '</div></div>';
+          '<input type="range" list="detent5" min="0" max="10" step="0.1" value="' + v + '" data-knob="' + p.id + '" data-prop="' + k[0] + '"><div class="sub">' + bn + p.ref + ' · ' + TYPE_NAME[p.type] + '</div></div>';
       });
       return;
     }
     if (p.type === 'pot') {
       var pos = pr.pos == null ? 5 : pr.pos;
       h += '<div class="knob"><div class="top"><span>' + esc(pr.name || p.ref) + '</span><span>' + (+pos).toFixed(1) + '</span></div>' +
-        '<input type="range" min="0" max="10" step="0.1" value="' + pos + '" data-knob="' + p.id + '">' +
+        '<input type="range" list="detent5" min="0" max="10" step="0.1" value="' + pos + '" data-knob="' + p.id + '">' +
         '<div class="sub">' + (p.blk && blockById(p.blk) ? esc(blkDef(blockById(p.blk)).name) + ' · ' : '') + p.ref + ' · ' + fmtValue(parseValue(pr.value), 'Ω') + ' ' + (pr.taper === 'A' ? 'audio taper' : pr.taper === 'C' ? 'reverse audio' : 'linear') + '</div></div>';
     } else {
       h += '<div class="toggle"><span><b>' + esc(pr.name || p.ref) + '</b> <span class="note">' + (p.blk && blockById(p.blk) ? esc(blkDef(blockById(p.blk)).name) + ' · ' : '') + p.ref + '</span></span><button class="sw' + (pr.on ? ' on' : '') + '" data-sw="' + p.id + '" title="Toggle"></button></div>';
@@ -573,15 +574,37 @@ $('knobs').addEventListener('input', function (ev) {
   var id = ev.target.dataset.knob; if (!id) return;
   var p = partById(id), prop = ev.target.dataset.prop || 'pos';
   if (!ev.target._undo) { pushUndo(); ev.target._undo = true; }
-  p.props[prop] = +ev.target.value;
+  var dv = detent(+ev.target.value); if (dv !== +ev.target.value) ev.target.value = dv;
+  p.props[prop] = dv;
   ev.target.parentNode.querySelector('.top span:last-child').textContent = prop === 'pos' ? (+ev.target.value).toFixed(1) : knobText(p.type, prop, +ev.target.value);
   render(); scheduleSim(150); renderInspectorSoft();
 });
 $('knobs').addEventListener('change', function (ev) { ev.target._undo = false; persist(); });
+$('resetKnobs').addEventListener('click', resetControls);
 $('knobs').addEventListener('click', function (ev) {
   var id = ev.target.dataset.sw; if (!id) return;
   var p = partById(id); pushUndo(); p.props.on = !p.props.on; changed();
 });
+var CTL_KEYS = ['pos', 'on', 'time', 'repeats', 'mix', 'bits', 'rate', 'decay'];
+function ctlPick(props) { var o = {}; CTL_KEYS.forEach(function (k) { if (props && props[k] != null) o[k] = props[k]; }); return o; }
+// Center detent: within ±0.4 of the middle, knobs and sliders click into 5
+function detent(v) { return Math.abs(v - 5) < 0.4 ? 5 : v; }
+function ctlDefaults(p) {
+  if (p.def) return p.def;
+  var b = p.blk && blockById(p.blk), T = b && BLOCKS[b.type];
+  if (T && b.map) { for (var r in b.map) if (b.map[r] === p.id) { for (var i = 0; i < T.parts.length; i++) if (T.parts[i][1] === r) return ctlPick(T.parts[i][6]); } }
+  if (p.type === 'pot') return { pos: 5 };
+  if (p.type === 'switch') return { on: true };
+  if (CHIP_KNOBS[p.type]) { var o = {}; CHIP_KNOBS[p.type].forEach(function (k) { o[k[0]] = k[2]; }); return o; }
+  return {};
+}
+function resetControls() {
+  var parts = circuit.parts.filter(function (p) { return p.type === 'pot' || p.type === 'switch' || CHIP_KNOBS[p.type]; });
+  if (!parts.length) return;
+  pushUndo();
+  parts.forEach(function (p) { var d = ctlDefaults(p); for (var k in d) p.props[k] = d[k]; });
+  changed();
+}
 function renderInspectorSoft() { var a = document.activeElement; if (a && a.closest && a.closest('#insp')) return; renderInspector(); }
 
 function biasText(p) {
@@ -623,7 +646,7 @@ function renderInspector() {
   if (p.type === 'pot') {
     h += '<div class="row"><label>Knob name</label><input type="text" id="iName" value="' + esc(pr.name || '') + '"></div>';
     h += '<div class="row"><label>Taper</label><select id="iTaper"><option value="A"' + (pr.taper === 'A' ? ' selected' : '') + '>A · audio (log)</option><option value="B"' + (pr.taper === 'B' ? ' selected' : '') + '>B · linear</option><option value="C"' + (pr.taper === 'C' ? ' selected' : '') + '>C · reverse audio</option></select></div>';
-    h += '<div class="row"><label>Position</label><input type="range" id="iPos" min="0" max="10" step="0.1" value="' + (pr.pos == null ? 5 : pr.pos) + '"></div>';
+    h += '<div class="row"><label>Position</label><input type="range" list="detent5" id="iPos" min="0" max="10" step="0.1" value="' + (pr.pos == null ? 5 : pr.pos) + '"></div>';
     h += '<div class="desc">Lug 1 → wiper resistance grows as the knob turns up (toward lug 3).</div>';
   }
   if (p.type === 'switch') {
@@ -655,7 +678,7 @@ function renderInspector() {
   bind('iVal', 'change', function () { var v = parseValue(this.value); if (!(v > 0)) return; pushUndo(); pr.value = this.value.trim(); changed(); });
   bind('iName', 'change', function () { pushUndo(); pr.name = this.value; changed(); });
   bind('iTaper', 'change', function () { pushUndo(); pr.taper = this.value; changed(); });
-  bind('iPos', 'input', function () { if (!this._u) { pushUndo(); this._u = 1; } pr.pos = +this.value; render(); renderKnobs(); scheduleSim(150); });
+  bind('iPos', 'input', function () { if (!this._u) { pushUndo(); this._u = 1; } var dv = detent(+this.value); if (dv !== +this.value) this.value = dv; pr.pos = dv; render(); renderKnobs(); scheduleSim(150); });
   bind('iPos', 'change', function () { this._u = 0; persist(); });
   bind('iSw', 'click', function () { pushUndo(); pr.on = !pr.on; changed(); });
   bind('iRmin', 'change', function () { if (!(parseValue(this.value) > 0)) { this.classList.add('bad'); return; } pushUndo(); pr.rmin = this.value.trim(); changed(); });

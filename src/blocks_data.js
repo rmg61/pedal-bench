@@ -354,7 +354,8 @@ function blkInstantiate(circuit, type, bx, by, newId, bid) {
   T.parts.forEach(function (p) {
     var id = 'p' + newId();
     var props = JSON.parse(JSON.stringify(p[6]));
-    circuit.parts.push({ id: id, type: p[0], ref: blkNextRef(circuit, p[0]), x: p[2] + ox, y: p[3] + oy, rot: p[4], flip: !!p[5], props: props, blk: bid });
+    var def = {}; ['pos', 'on', 'time', 'repeats', 'mix', 'bits', 'rate', 'decay'].forEach(function (k) { if (props[k] != null) def[k] = props[k]; });
+    circuit.parts.push({ id: id, type: p[0], ref: blkNextRef(circuit, p[0]), x: p[2] + ox, y: p[3] + oy, rot: p[4], flip: !!p[5], props: props, blk: bid, def: def });
     map[p[1]] = id;
   });
   T.wires.forEach(function (w) {

@@ -176,7 +176,8 @@ function renderBlocks() {
       var cx = b.x + s[0] * (i + 1) / (ctr.length + 1), cy = b.y + 62;
       if (c.kind === 'pot') {
         var pos = c.part.props[c.prop] == null ? 5 : c.part.props[c.prop], ang = (-135 + 27 * pos) * Math.PI / 180;
-        h += '<circle class="bknob" data-knob="' + c.part.id + '" data-prop="' + c.prop + '" cx="' + cx + '" cy="' + cy + '" r="13"/>';
+        h += '<line class="bdet" x1="' + cx + '" y1="' + (cy - 17) + '" x2="' + cx + '" y2="' + (cy - 14) + '"/>';
+        h += '<circle class="bknob' + (pos === 5 ? ' atdet' : '') + '" data-knob="' + c.part.id + '" data-prop="' + c.prop + '" cx="' + cx + '" cy="' + cy + '" r="13"><title>Drag up/down to turn · clicks in at the middle (5)</title></circle>';
         h += '<line class="bknobptr" x1="' + cx + '" y1="' + cy + '" x2="' + (cx + 11 * Math.sin(ang)) + '" y2="' + (cy - 11 * Math.cos(ang)) + '"/>';
         h += '<text class="bklbl" x="' + cx + '" y="' + (cy + 26) + '" text-anchor="middle">' + esc(c.label) + '</text><text class="bkval" x="' + cx + '" y="' + (cy + 38) + '" text-anchor="middle">' + (c.prop === 'pos' ? (+pos).toFixed(1) : knobText(c.part.type, c.prop, pos)) + '</text>';
       } else {
@@ -337,7 +338,7 @@ function blkMove(ev) {
   }
   if (!bdrag) return;
   if (bdrag.kind === 'knob') {
-    var np = Math.max(0, Math.min(10, Math.round((bdrag.start + (bdrag.sy - ev.clientY) / 12) * 10) / 10));
+    var np = detent(Math.max(0, Math.min(10, Math.round((bdrag.start + (bdrag.sy - ev.clientY) / 12) * 10) / 10)));
     if (np !== bdrag.part.props[bdrag.prop]) {
       if (!bdrag.moved) { undoStack.push(bdrag.undo); redoStack.length = 0; updateUndoBtns(); bdrag.moved = true; }
       bdrag.part.props[bdrag.prop] = np; render(); renderKnobs(); scheduleSim(150);

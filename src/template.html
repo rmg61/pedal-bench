@@ -46,6 +46,9 @@ header button,header label,.brand{white-space:nowrap}
 .badge{font-size:10px;font-weight:800;letter-spacing:.06em;color:#1a1006;background:#c39bff;border-radius:4px;padding:1px 5px;vertical-align:2px}
 .bknob{fill:#2c3d37;stroke:#d9d2bf;stroke-width:2;cursor:ns-resize}
 .bknob:hover{stroke:var(--hl)}
+.bdet{stroke:#9db8ad;stroke-width:2;stroke-linecap:round;pointer-events:none}
+.bknob.atdet{stroke:var(--hl)}
+button.mini{padding:2px 9px;font-size:11px;letter-spacing:0;text-transform:none;font-weight:600}
 .bknobptr{stroke:var(--hl);stroke-width:2.6;stroke-linecap:round;pointer-events:none}
 .bklbl{font-family:var(--mono);font-size:10px;fill:#e5dfcd;pointer-events:none}
 .bkval{font-family:var(--mono);font-size:10px;fill:var(--hl);pointer-events:none}
@@ -266,7 +269,7 @@ details.more{margin-top:6px}details.more summary{cursor:pointer;color:var(--dim)
         <label class="chk" title="Plays pedal and clean guitar at the same loudness so you hear tone, not level"><input type="checkbox" id="matchChk" checked> Match loudness</label>
       </div>
     </div>
-    <div class="card" id="knobCard"><h3>Knobs &amp; switches</h3><div id="knobs"></div></div>
+    <div class="card" id="knobCard"><h3>Knobs &amp; switches <button id="resetKnobs" class="mini" title="Put every knob and switch back to its starting position">Reset all</button></h3><div id="knobs"></div><datalist id="detent5"><option value="5"></option></datalist></div>
     <div class="card insp" id="inspCard"><h3>Selected</h3><div id="insp"></div></div>
     <div class="card"><h3>Circuit check</h3><div id="msgs"></div></div>
   </aside>
