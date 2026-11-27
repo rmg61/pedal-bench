@@ -31,6 +31,7 @@ var BIN = [
     { key: 'opa124', type: 'opamp', name: 'OPA124', ds: 'Precision FET (needs 10 V+)', props: { model: 'OPA124' } },
     { key: 'lm308', type: 'opamp', name: 'LM308', ds: 'Slow, gritty distortion', props: { model: 'LM308' } },
     { key: 'lm741', type: 'opamp', name: 'LM741', ds: 'Old general-purpose', props: { model: 'LM741' } },
+    { key: 'predelay', type: 'predelay', name: 'Pre-delay chip', ds: 'Pure delay 0–250 ms, no repeats (before a reverb)', props: { time: 4, name: 'Pre-delay' } },
     { key: 'delay', type: 'delay', name: 'Delay chip', ds: 'Echo chip (modelled), like a PT2399 module', props: { time: 6, repeats: 4, mix: 5, name: 'Delay' } },
     { key: 'crusher', type: 'crusher', name: 'Bit crusher chip', ds: 'Lo-fi digital chip (modelled)', props: { bits: 6, rate: 5, mix: 10, name: 'Crusher' } },
     { key: 'revreverb', type: 'revreverb', name: 'Reverse reverb chip', ds: 'Backwards reverb chip (modelled)', props: { time: 5, decay: 6, mix: 6, name: 'Reverse' } },
@@ -46,11 +47,11 @@ var BIN = [
     { key: 'switch', type: 'switch', name: 'Toggle switch', ds: 'On/off, e.g. clipping select', props: { on: true, name: 'Switch' } }
   ] }
 ];
-var TYPE_NAME = { resistor: 'Resistor', cap: 'Film capacitor', ecap: 'Electrolytic capacitor', pot: 'Potentiometer', inductor: 'Inductor', diode: 'Diode', led: 'LED', npn: 'NPN transistor', pnp: 'PNP transistor', jfet: 'N-channel JFET', opamp: 'Op-amp', injack: 'Input jack', outjack: 'Output jack', gnd: 'Ground', vcc: '+V supply', switch: 'Toggle switch', delay: 'Delay chip', crusher: 'Bit crusher chip', revreverb: 'Reverse reverb chip', lfo: 'LFO (low-frequency oscillator)', envf: 'Envelope follower', vcr: 'OTA / voltage-controlled resistor' };
-var REF_PREFIX = { resistor: 'R', cap: 'C', ecap: 'C', pot: 'VR', inductor: 'L', diode: 'D', led: 'D', npn: 'Q', pnp: 'Q', jfet: 'Q', opamp: 'U', injack: 'J', outjack: 'J', gnd: 'G', vcc: 'V', switch: 'SW', delay: 'DL', crusher: 'IC', revreverb: 'IC', lfo: 'LFO', envf: 'ENV', vcr: 'OTA' };
+var TYPE_NAME = { resistor: 'Resistor', cap: 'Film capacitor', ecap: 'Electrolytic capacitor', pot: 'Potentiometer', inductor: 'Inductor', diode: 'Diode', led: 'LED', npn: 'NPN transistor', pnp: 'PNP transistor', jfet: 'N-channel JFET', opamp: 'Op-amp', injack: 'Input jack', outjack: 'Output jack', gnd: 'Ground', vcc: '+V supply', switch: 'Toggle switch', delay: 'Delay chip', predelay: 'Pre-delay chip', crusher: 'Bit crusher chip', revreverb: 'Reverse reverb chip', lfo: 'LFO (low-frequency oscillator)', envf: 'Envelope follower', vcr: 'OTA / voltage-controlled resistor' };
+var REF_PREFIX = { resistor: 'R', cap: 'C', ecap: 'C', pot: 'VR', inductor: 'L', diode: 'D', led: 'D', npn: 'Q', pnp: 'Q', jfet: 'Q', opamp: 'U', injack: 'J', outjack: 'J', gnd: 'G', vcc: 'V', switch: 'SW', delay: 'DL', predelay: 'PD', crusher: 'IC', revreverb: 'IC', lfo: 'LFO', envf: 'ENV', vcr: 'OTA' };
 var BBOX = { resistor: [-30, -14, 60, 28], cap: [-24, -18, 48, 36], ecap: [-24, -20, 48, 40], inductor: [-30, -12, 60, 22], diode: [-24, -14, 48, 28], led: [-24, -26, 48, 40],
   npn: [-30, -26, 56, 52], pnp: [-30, -26, 56, 52], jfet: [-30, -26, 56, 52], opamp: [-32, -36, 64, 72], pot: [-30, -14, 60, 46], switch: [-26, -20, 52, 30],
-  delay: [-30, -20, 60, 40], crusher: [-30, -20, 60, 40], revreverb: [-30, -20, 60, 40], lfo: [-26, -18, 52, 36], envf: [-30, -18, 60, 36], vcr: [-30, -14, 60, 40], injack: [-26, -16, 46, 32], outjack: [-20, -16, 46, 32], gnd: [-16, -12, 32, 28], vcc: [-16, -24, 32, 36] };
+  delay: [-30, -20, 60, 40], predelay: [-30, -20, 60, 40], crusher: [-30, -20, 60, 40], revreverb: [-30, -20, 60, 40], lfo: [-26, -18, 52, 36], envf: [-30, -18, 60, 36], vcr: [-30, -14, 60, 40], injack: [-26, -16, 46, 32], outjack: [-20, -16, 46, 32], gnd: [-16, -12, 32, 28], vcc: [-16, -24, 32, 36] };
 var VALUE_PRESETS = {
   resistor: ['100', '470', '1k', '2.2k', '4.7k', '10k', '22k', '33k', '47k', '100k', '220k', '470k', '1M', '2.2M'],
   cap: ['100p', '470p', '1n', '2.2n', '4.7n', '10n', '22n', '47n', '100n', '220n', '470n', '1u'],
@@ -62,6 +63,7 @@ var UNIT = { resistor: 'Ω', cap: 'F', ecap: 'F', inductor: 'H', pot: 'Ω' };
 
 var CHIP_KNOBS = {
   delay: [['time', 'Time', 6], ['repeats', 'Repeats', 4], ['mix', 'Mix', 5]],
+  predelay: [['time', 'Time', 4]],
   crusher: [['bits', 'Bits', 6], ['rate', 'Rate', 5], ['mix', 'Mix', 10]],
   revreverb: [['time', 'Length', 5], ['decay', 'Decay', 6], ['mix', 'Level', 7]],
   lfo: [['rate', 'Rate', 4]],
@@ -69,6 +71,7 @@ var CHIP_KNOBS = {
 };
 function knobText(type, prop, v) {
   v = v == null ? 5 : +v;
+  if (type === 'predelay' && prop === 'time') return Math.round(preMs(v)) + ' ms';
   if (type === 'delay' && prop === 'time') return Math.round(delayMs(v)) + ' ms';
   if (type === 'revreverb' && prop === 'time') return Math.round(revMs(v)) + ' ms';
   if (type === 'crusher' && prop === 'bits') return crushBits(v) + ' bit';
@@ -108,6 +111,7 @@ function symbol(p) {
     case 'lfo': return '<circle class="jackbody" cx="0" cy="0" r="17"/><path class="sym" d="M17 0H40"/><path class="sym" style="stroke-width:1.5" d="M-11 4L-5.5 -6L0 4L5.5 -6L11 4"/>';
     case 'envf': return '<rect class="body" x="-24" y="-16" width="48" height="32" rx="4"/><path class="sym" d="M-40 0H-24M24 0H40"/><path class="sym" style="stroke-width:1.5" d="M-15 8L-10 -8L-6 2L-2 -3L3 8L14 8"/>';
     case 'vcr': return '<path class="sym" d="M-40 0H-24L-20 -8L-12 8L-4 -8L4 8L12 -8L20 8L24 0H40M0 40V14"/>' + arrowPoly([[-14, 12], [14, -12], [10, -4]]) + '<path class="sym" style="stroke-width:1.4" d="M-14 12L12 -10"/>';
+    case 'predelay': return '<rect class="jackbody" x="-28" y="-18" width="56" height="36" rx="4"/><path class="sym" d="M-40 0H-28M28 0H40"/><path class="sym" style="stroke-width:1.5" d="M-18 6h12v-10h24"/>';
     case 'delay': return '<rect class="jackbody" x="-28" y="-18" width="56" height="36" rx="4"/><path class="sym" d="M-40 0H-28M28 0H40"/><path class="sym" style="stroke-width:1.5" d="M-18 6h6v-10h6v10h6v-10h6v10h6"/>';
     case 'vcc': return '<path class="sym" d="M0 20V0M-12 0H12"/>';
   }
@@ -301,6 +305,7 @@ function partLabels(p) {
     case 'injack': txt(-10, 1, 'IN', 'big'); txt(-10, -22, 'guitar', 'ref'); break;
     case 'outjack': txt(10, 1, 'OUT', 'big'); txt(10, -22, 'to amp', 'ref'); break;
     case 'vcc': txt(0, -10, '+' + supply + 'V', 'big'); break;
+    case 'predelay': side(0, -32, 'PRE-DELAY ' + Math.round(preMs(pr.time == null ? 4 : pr.time)) + 'ms', p.ref, 'knob'); break;
     case 'delay': side(0, -32, 'DELAY ' + Math.round(delayMs(pr.time == null ? 5 : pr.time)) + 'ms', p.ref + ' · rep ' + (+(pr.repeats || 0)).toFixed(1) + ' · mix ' + (+(pr.mix || 0)).toFixed(1), 'knob'); break;
     case 'crusher': side(0, -32, 'CRUSH ' + knobText('crusher', 'bits', pr.bits) + ' ' + knobText('crusher', 'rate', pr.rate), p.ref + ' · mix ' + (+(pr.mix == null ? 10 : pr.mix)).toFixed(1), 'knob'); break;
     case 'revreverb': side(0, -32, 'REVERSE ' + knobText('revreverb', 'time', pr.time), p.ref + ' · decay ' + (+(pr.decay == null ? 6 : pr.decay)).toFixed(1) + ' · level ' + (+(pr.mix == null ? 7 : pr.mix)).toFixed(1), 'knob'); break;
@@ -677,6 +682,10 @@ function renderInspector() {
   if (p.type === 'vcr') {
     h += '<div class="desc">A resistance set by the voltage on its control pin: 0 V gives the low value, 5 V the high value (sweeping smoothly in between). This is how OTA chips like the CA3094/LM13700 act in phasers.</div>';
     h += '<div class="row"><label>Low</label><input type="text" id="iRmin" value="' + esc(pr.rmin || '2.2k') + '"></div><div class="row"><label>High</label><input type="text" id="iRmax" value="' + esc(pr.rmax || '47k') + '"></div>';
+  }
+  if (p.type === 'predelay') {
+    h += '<div class="desc">A pre-delay chip, modelled as one part: it outputs exactly what went in, a set time later (0–250 ms). No repeats, no tone change and no dry signal. Use it ahead of a reverb in a wet path.</div>';
+    h += '<div class="bias">Time ' + Math.round(preMs(pr.time == null ? 4 : pr.time)) + ' ms</div>';
   }
   if (p.type === 'delay') {
     h += '<div class="desc">A delay chip, modelled as one part (like a PT2399 echo module): it plays back the input after a delay, feeds some back for repeats (each one a little darker), and mixes the echoes with the dry signal. Use the knobs in Knobs &amp; switches.</div>';

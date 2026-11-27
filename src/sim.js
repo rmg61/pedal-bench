@@ -19,6 +19,7 @@ function sigm(z, k) { var u = z / k; if (u > 30) return 1; if (u < -30) return 0
 // ---- behavioural chips (delay, bit crusher, reverse reverb) ----
 function dspInit(e, fs) {
   e.go = 1 / 100; e.wet = 0; e.dryG = 1;
+  if (e.kind === 'pre') { e.D = Math.max(1, Math.round((e.ms || 0) / 1000 * fs)); e.buf = new Float64Array(e.D); e.idx = 0; }
   if (e.kind === 'delay') { if (e.ms) e.D = Math.max(1, Math.round(e.ms / 1000 * fs)); e.buf = new Float64Array(Math.max(1, e.D)); e.idx = 0; e.f = 0; e.al = 1 - Math.exp(-2 * Math.PI * 3200 / fs); }
   else if (e.kind === 'crush') { e.cnt = 0; e.held = 0; e.lp = 0; }
   else if (e.kind === 'revrev') {
@@ -33,6 +34,7 @@ function dspInit(e, fs) {
   }
 }
 function dspPre(e) {
+  if (e.kind === 'pre') { e.wet = e.buf[e.idx]; e.dryG = 0; }   // pure delay: only the delayed signal comes out
   if (e.kind === 'delay') { e.f += e.al * (e.buf[e.idx] - e.f); e.wet = e.mix * e.f; e.dryG = 1; }
   else if (e.kind === 'crush') { e.dryG = 1 - e.mix; e.wet = e.mix * e.held; }
   else if (e.kind === 'revrev') {
@@ -47,6 +49,7 @@ function dspPre(e) {
   }
 }
 function dspPush(e, x) {
+  if (e.kind === 'pre') { e.buf[e.idx] = x; if (++e.idx >= e.D) e.idx = 0; }
   if (e.kind === 'delay') { var sv = x + e.fb * e.f; e.buf[e.idx] = 1.5 * Math.tanh(sv / 1.5); if (++e.idx >= e.D) e.idx = 0; }
   else if (e.kind === 'crush') {
     if (++e.cnt >= e.N) { e.cnt = 0; var q = Math.pow(2, e.bits - 1), xc = Math.max(-1, Math.min(1, x / 0.4)); e.held = 0.4 * Math.round(xc * q) / q; }
@@ -524,7 +527,7 @@ function makeEngine(job) {
         case 'VCR': e.rmin = s.rmin; e.rmax = s.rmax; break;
         case 'DSP':
           e.mix = s.mix; if (s.fb != null) e.fb = s.fb; if (s.damp != null) e.damp = s.damp; if (s.bits != null) e.bits = s.bits; if (s.N != null) e.N = s.N;
-          if ((s.kind === 'delay' || s.kind === 'revrev') && s.ms !== e.ms) { e.ms = s.ms; dspInit(e, fs); }
+          if ((s.kind === 'delay' || s.kind === 'revrev' || s.kind === 'pre') && s.ms !== e.ms) { e.ms = s.ms; dspInit(e, fs); }
           break;
       }
     }

@@ -220,6 +220,14 @@ var BLOCKS = {
     wires: [],
     ports: { in: 'Cin.0', out: 'DL.1' }, knobs: [['DL', 'Time', 'time'], ['DL', 'Repeats', 'repeats'], ['DL', 'Mix', 'mix']] },
 
+  predelay: { name: 'Pre-delay', cat: 'Delay & digital', desc: 'Holds the signal back by 0–250 ms before it goes on, with no repeats and no dry signal. Put it in a wet path ahead of a reverb so the reverb starts a moment after the note, keeping the attack clear and adding a sense of space.',
+    parts: [
+      ['cap', 'Cin', 40, 100, 0, 0, { value: '100n' }], ['resistor', 'R1', 80, 140, 1, 0, { value: '1M' }], ['gnd', 'G1', 80, 200, 0, 0, {}],
+      ['predelay', 'PD', 120, 100, 0, 0, { time: 4, name: 'Pre-delay' }]
+    ],
+    wires: [],
+    ports: { in: 'Cin.0', out: 'PD.1' }, knobs: [['PD', 'Time', 'time']] },
+
   phaser: withVref({ name: 'Phaser', cat: 'Modulation', desc: 'Four-stage phaser in the spirit of the EHX Small Stone: four all-pass stages whose resistance is swept by an LFO (the Small Stone does this with OTA chips, modelled here as voltage-controlled resistors). Color adds feedback for a more vocal, resonant swoosh.',
     parts: [
       ['cap', 'Cin', 40, 200, 0, 0, { 'value': '100n' }],
@@ -368,7 +376,7 @@ var DIODE_CHOICES = [['1N4148', 'Silicon'], ['1N34A', 'Germanium'], ['LED red', 
 })();
 
 function blkNextRef(circuit, type) {
-  var pre = { resistor: 'R', cap: 'C', ecap: 'C', pot: 'VR', inductor: 'L', diode: 'D', led: 'D', npn: 'Q', pnp: 'Q', jfet: 'Q', opamp: 'U', injack: 'J', outjack: 'J', gnd: 'G', vcc: 'V', switch: 'SW', delay: 'DL', crusher: 'IC', revreverb: 'IC', lfo: 'LFO', envf: 'ENV', vcr: 'OTA' }[type], mx = 0;
+  var pre = { resistor: 'R', cap: 'C', ecap: 'C', pot: 'VR', inductor: 'L', diode: 'D', led: 'D', npn: 'Q', pnp: 'Q', jfet: 'Q', opamp: 'U', injack: 'J', outjack: 'J', gnd: 'G', vcc: 'V', switch: 'SW', delay: 'DL', predelay: 'PD', crusher: 'IC', revreverb: 'IC', lfo: 'LFO', envf: 'ENV', vcr: 'OTA' }[type], mx = 0;
   circuit.parts.forEach(function (p) { if (p.ref && p.ref.indexOf(pre) === 0) { var n = parseInt(p.ref.slice(pre.length), 10); if (n > mx) mx = n; } });
   return pre + (mx + 1);
 }

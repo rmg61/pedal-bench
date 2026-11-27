@@ -62,6 +62,7 @@ function revMs(t) { return 200 + 100 * Math.max(0, Math.min(10, t)); }
 function envGain(t) { return 60 * Math.pow(10, (Math.max(0, Math.min(10, t)) - 5) / 8); }
 function envRelMs(t) { return 40 * Math.pow(15, Math.max(0, Math.min(10, t)) / 10); }
 function lfoHz(t) { return 0.1 * Math.exp(Math.log(80) * Math.max(0, Math.min(10, t)) / 10); }
+function preMs(t) { return 25 * Math.max(0, Math.min(10, t)); }   // pre-delay: 0-250 ms, linear
 function delayMs(t) { return 30 * Math.exp(Math.log(800 / 30) * Math.max(0, Math.min(10, t)) / 10); }
 function potTaper(p, taper) {
   p = Math.max(0, Math.min(1, p));
@@ -84,7 +85,7 @@ var PINDEF = {
   opamp: [[-40, -20], [-40, 20], [40, 0]],
   pot: [[-40, 0], [0, 40], [40, 0]],
   switch: [[-40, 0], [40, 0]],
-  delay: [[-40, 0], [40, 0]], crusher: [[-40, 0], [40, 0]], revreverb: [[-40, 0], [40, 0]],
+  delay: [[-40, 0], [40, 0]], predelay: [[-40, 0], [40, 0]], crusher: [[-40, 0], [40, 0]], revreverb: [[-40, 0], [40, 0]],
   lfo: [[40, 0]], envf: [[-40, 0], [40, 0]], vcr: [[-40, 0], [40, 0], [0, 40]],
   injack: [[40, 0]],
   outjack: [[-40, 0]],
@@ -97,7 +98,7 @@ var PINNAMES = {
   npn: ['base', 'collector', 'emitter'], pnp: ['base', 'collector', 'emitter'],
   jfet: ['gate', 'drain', 'source'], opamp: ['+ input', '− input', 'output'],
   pot: ['lug 1', 'wiper (lug 2)', 'lug 3'], switch: ['1', '2'],
-  delay: ['in', 'out'], crusher: ['in', 'out'], revreverb: ['in', 'out'], lfo: ['out'], envf: ['in', 'out'], vcr: ['1', '2', 'control'], injack: ['tip'], outjack: ['tip'], gnd: ['ground'], vcc: ['+V']
+  delay: ['in', 'out'], predelay: ['in', 'out'], crusher: ['in', 'out'], revreverb: ['in', 'out'], lfo: ['out'], envf: ['in', 'out'], vcr: ['1', '2', 'control'], injack: ['tip'], outjack: ['tip'], gnd: ['ground'], vcc: ['+V']
 };
 
 function xform(part, lx, ly) {
@@ -205,6 +206,7 @@ function buildNetlist(circuit, vcc) {
       }
       case 'switch':
         els.push({ t: 'R', a: N(p, 0), b: N(p, 1), g: pr.on ? 100 : 1e-10 }); break;
+      case 'predelay': els.push({ t: 'DSP', kind: 'pre', a: N(p, 0), o: N(p, 1), ms: preMs(pr.time == null ? 4 : pr.time), mix: 1 }); break;
       case 'delay': {
         var dms = delayMs(pr.time == null ? 5 : pr.time);
         els.push({ t: 'DSP', kind: 'delay', a: N(p, 0), o: N(p, 1), ms: dms, fb: 0.85 * (pr.repeats == null ? 4 : pr.repeats) / 10, mix: (pr.mix == null ? 5 : pr.mix) / 10 });
