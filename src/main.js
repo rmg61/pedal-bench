@@ -615,6 +615,7 @@ window.addEventListener('keydown', function (ev) {
 // ---------- side panel ----------
 function renderSide() { renderKnobs(); renderInspector(); renderMsgs(); }
 function renderKnobs() {
+  var ae = document.activeElement; if (ae && ae.classList && ae.classList.contains('kv') && $('knobs').contains(ae)) return; // don't wipe what's being typed
   var parts = circuit.parts.filter(function (p) { return p.type === 'pot' || p.type === 'switch' || CHIP_KNOBS[p.type]; });
   if (!parts.length) { $('knobs').innerHTML = '<div class="note">Add a block with knobs (or a potentiometer or switch) and its controls show up here.</div>'; return; }
   // group controls by the block they belong to, in block order
@@ -634,11 +635,11 @@ function renderKnobs() {
       if (CHIP_KNOBS[p.type]) {
         CHIP_KNOBS[p.type].forEach(function (k) {
           var v = pr[k[0]] == null ? k[2] : pr[k[0]];
-          h += '<div class="krow" title="' + esc(p.ref + ' · ' + TYPE_NAME[p.type]) + '"><span class="kl">' + k[1] + '</span><input type="range" list="detent5" min="0" max="10" step="0.1" value="' + v + '" data-knob="' + p.id + '" data-prop="' + k[0] + '"><span class="kv">' + knobText(p.type, k[0], v) + '</span></div>';
+          h += '<div class="krow" title="' + esc(p.ref + ' · ' + TYPE_NAME[p.type]) + '"><span class="kl">' + k[1] + '</span><input type="range" list="detent5" min="0" max="10" step="0.1" value="' + v + '" data-knob="' + p.id + '" data-prop="' + k[0] + '"><input class="kv" type="text" inputmode="decimal" spellcheck="false" title="Type a value and press Enter" value="' + knobText(p.type, k[0], v) + '" data-kv="' + p.id + '" data-prop="' + k[0] + '"></div>';
         });
       } else if (p.type === 'pot') {
         var pos = pr.pos == null ? 5 : pr.pos;
-        h += '<div class="krow" title="' + esc(p.ref + ' · ' + fmtValue(parseValue(pr.value), 'Ω') + ' ' + (pr.taper === 'A' ? 'audio taper' : pr.taper === 'C' ? 'reverse audio taper' : 'linear')) + '"><span class="kl">' + esc(pr.name || p.ref) + '</span><input type="range" list="detent5" min="0" max="10" step="0.1" value="' + pos + '" data-knob="' + p.id + '"><span class="kv">' + (+pos).toFixed(1) + '</span></div>';
+        h += '<div class="krow" title="' + esc(p.ref + ' · ' + fmtValue(parseValue(pr.value), 'Ω') + ' ' + (pr.taper === 'A' ? 'audio taper' : pr.taper === 'C' ? 'reverse audio taper' : 'linear')) + '"><span class="kl">' + esc(pr.name || p.ref) + '</span><input type="range" list="detent5" min="0" max="10" step="0.1" value="' + pos + '" data-knob="' + p.id + '"><input class="kv" type="text" inputmode="decimal" spellcheck="false" title="Type a value (0–10) and press Enter" value="' + (+pos).toFixed(1) + '" data-kv="' + p.id + '"></div>';
       } else {
         h += '<div class="krow" title="' + esc(p.ref) + '"><span class="kl">' + esc(pr.name || p.ref) + '</span><span><button class="sw' + (pr.on ? ' on' : '') + '" data-sw="' + p.id + '" title="Toggle"></button></span><span class="kv">' + (pr.on ? 'on' : 'off') + '</span></div>';
       }
@@ -652,11 +653,81 @@ $('knobs').addEventListener('input', function (ev) {
   if (!ev.target._undo) { pushUndo(); ev.target._undo = true; }
   var dv = detent(+ev.target.value); if (dv !== +ev.target.value) ev.target.value = dv;
   p.props[prop] = dv;
-  ev.target.closest('.krow').querySelector('.kv').textContent = prop === 'pos' ? (+ev.target.value).toFixed(1) : knobText(p.type, prop, +ev.target.value);
+  ev.target.closest('.krow').querySelector('.kv').value = prop === 'pos' ? (+ev.target.value).toFixed(1) : knobText(p.type, prop, +ev.target.value);
   render(); scheduleSim(150); renderInspectorSoft();
 });
 $('knobs').addEventListener('change', function (ev) { ev.target._undo = false; persist(); });
 $('resetKnobs').addEventListener('click', resetControls);
+// ----- typing a knob value -----
+// knobs that show real units (ms, Hz, kHz, bits) take values in those units; plain knobs take 0-10
+function knobReal(type, prop, v) {
+  if (type === 'predelay' && prop === 'time') return { v: preMs(v), u: 'ms' };
+  if (type === 'delay' && prop === 'time') return { v: delayMs(v), u: 'ms' };
+  if (type === 'revreverb' && prop === 'time') return { v: revMs(v), u: 'ms' };
+  if (type === 'envf' && prop === 'decay') return { v: envRelMs(v), u: 'ms' };
+  if (type === 'crusher' && prop === 'bits') return { v: crushBits(v), u: 'bit' };
+  if (type === 'crusher' && prop === 'rate') return { v: 44.1 / crushHold(v), u: 'kHz' };
+  if (type === 'lfo' && prop === 'rate') return { v: lfoHz(v), u: 'Hz' };
+  return null;
+}
+function parseKnobValue(type, prop, text) {
+  var t = String(text).trim().toLowerCase().replace(',', '.'), mm = /^(-?\d*\.?\d+)\s*([a-z]*)$/.exec(t);
+  if (!mm) return null;
+  var n = parseFloat(mm[1]), unit = mm[2];
+  if (!isFinite(n)) return null;
+  var r0 = knobReal(type, prop, 5);
+  if (!r0) return Math.max(0, Math.min(10, Math.round(n * 10) / 10));
+  var target = n;
+  if (r0.u === 'ms' && unit === 's') target = n * 1000;
+  if (r0.u === 'Hz' && unit === 'khz') target = n * 1000;
+  if (r0.u === 'kHz' && unit === 'hz') target = n / 1000;
+  // knob mappings are monotonic: pick the position whose value is closest
+  var best = 0, bd = 1e18;
+  for (var i = 0; i <= 1000; i++) { var pos = i / 100, d = Math.abs(knobReal(type, prop, pos).v - target); if (d < bd - 1e-9) { bd = d; best = pos; } }
+  return best;
+}
+function applyTyped(input) {
+  var p = partById(input.dataset.kv); if (!p) return;
+  var prop = input.dataset.prop || 'pos', cur = p.props[prop] == null ? (prop === 'pos' ? 5 : 0) : +p.props[prop];
+  var v = parseKnobValue(p.type, prop, input.value);
+  if (v == null) { input.classList.add('bad'); setTimeout(function () { input.classList.remove('bad'); }, 600); input.value = prop === 'pos' ? cur.toFixed(1) : knobText(p.type, prop, cur); return; }
+  if (Math.abs(v - cur) < 1e-9) { input.value = prop === 'pos' ? cur.toFixed(1) : knobText(p.type, prop, cur); return; }
+  pushUndo(); p.props[prop] = v;
+  input.value = prop === 'pos' ? v.toFixed(1) : knobText(p.type, prop, v);
+  var sl = input.closest('.krow') && input.closest('.krow').querySelector('input[type=range]'); if (sl) sl.value = v;
+  render(); scheduleSim(50); renderInspectorSoft(); persist();
+}
+$('knobs').addEventListener('focusin', function (ev) { if (ev.target.classList.contains('kv')) { ev.target.select(); ev.target._fresh = true; } });
+// keep the whole value selected after the click that focused the box, so typing replaces it
+$('knobs').addEventListener('mouseup', function (ev) { if (ev.target._fresh) { ev.preventDefault(); ev.target._fresh = false; } });
+$('knobs').addEventListener('keydown', function (ev) { if (ev.target.classList && ev.target.classList.contains('kv')) ev.target._fresh = false; }, true);
+$('knobs').addEventListener('keydown', function (ev) {
+  if (!ev.target.classList.contains('kv')) return;
+  if (ev.key === 'Enter') { ev.preventDefault(); ev.target.blur(); }
+  else if (ev.key === 'Escape') { var p = partById(ev.target.dataset.kv), pr = ev.target.dataset.prop || 'pos', c = p.props[pr] == null ? 5 : +p.props[pr]; ev.target.value = pr === 'pos' ? c.toFixed(1) : knobText(p.type, pr, c); ev.target.blur(); }
+  ev.stopPropagation();   // typing digits shouldn't trigger board shortcuts
+});
+$('knobs').addEventListener('focusout', function (ev) { if (ev.target.classList.contains('kv')) applyTyped(ev.target); });
+// value under a knob on a block card: click it to type
+function openKnobEdit(textEl) {
+  var sp = textEl.dataset.kedit.split('|'), p = partById(sp[0]), prop = sp[1]; if (!p) return;
+  var ed = $('kedit'), r = textEl.getBoundingClientRect(), br = $('boardWrap').getBoundingClientRect();
+  ed.dataset.kv = p.id; ed.dataset.prop = prop;
+  var cur = p.props[prop] == null ? 5 : +p.props[prop];
+  ed.value = prop === 'pos' ? cur.toFixed(1) : knobText(p.type, prop, cur);
+  ed.style.left = (r.left + r.width / 2 - br.left) + 'px'; ed.style.top = (r.top + r.height / 2 - br.top) + 'px';
+  ed.style.display = 'block'; ed.focus(); ed.select();
+}
+$('kedit').addEventListener('keydown', function (ev) {
+  ev.stopPropagation();
+  if (ev.key === 'Enter') { ev.preventDefault(); this.blur(); }
+  else if (ev.key === 'Escape') { this.dataset.cancel = '1'; this.blur(); }
+});
+$('kedit').addEventListener('blur', function () {
+  var c = this.dataset.cancel; this.dataset.cancel = ''; this.style.display = 'none';
+  if (!c) { var p = partById(this.dataset.kv); if (p) { var v = parseKnobValue(p.type, this.dataset.prop, this.value); if (v != null) { pushUndo(); p.props[this.dataset.prop] = v; changed(); } } }
+});
+$('kedit').addEventListener('pointerdown', function (ev) { ev.stopPropagation(); });
 $('knobs').addEventListener('click', function (ev) {
   var id = ev.target.dataset.sw; if (!id) return;
   var p = partById(id); pushUndo(); p.props.on = !p.props.on; changed();
@@ -779,6 +850,16 @@ function renderMsgs() {
     circuit.parts.forEach(function (p) { pinPositions(p).forEach(function (_, i) { if (!pinConn[p.id + ':' + i] && p.type !== 'gnd' && p.type !== 'vcc') open++; }); });
     if (open) h += '<div class="msg warn">' + open + ' pin' + (open > 1 ? 's are' : ' is') + ' not connected (orange rings).</div>';
     var r = sim.result;
+    // a passive diode clipper only works if the signal reaching it is bigger than the diodes' turn-on voltage
+    var VTH = { '1N4148': 0.55, '1N914': 0.55, '1N34A': 0.25, '1N5817': 0.25, 'LED red': 1.5 };
+    (circuit.blocks || []).forEach(function (b) {
+      if (b.type !== 'clipper') return;
+      var sw = partById(b.map.SW), d = partById(b.map.D1); if (!d || (sw && !sw.props.on)) return;
+      var na = r.pinNet[d.id + ':0'], nk = r.pinNet[d.id + ':1']; if (na == null || nk == null) return;
+      var pk = 0; for (var i = 0; i < r.steps; i++) { var v = Math.abs(r.data[i * r.rec + na] - r.data[i * r.rec + nk]); if (v > pk) pk = v; }
+      var vth = VTH[d.props.model] || 0.55;
+      if (pk < 0.85 * vth) h += '<div class="msg warn">Diode clipper isn’t clipping: the signal reaching its diodes peaks at ' + pk.toFixed(2) + ' V, below the ~' + vth + ' V where ' + esc(d.props.model) + ' diodes start to conduct. Put a boost or gain block before it, or switch to germanium diodes.</div>';
+    });
     h += '<div class="msg info">Solved ' + r.steps.toLocaleString() + ' samples in ' + (r.ms / 1000).toFixed(2) + ' s.</div>';
     h += '<div class="msg info">Output peak ' + r.outPk.toFixed(2) + ' V' + (r.outDC > 0.05 || r.outDC < -0.05 ? ', DC offset ' + r.outDC.toFixed(2) + ' V (add an output capacitor)' : '') + ' · ' + gainText(r) + '</div>';
   }

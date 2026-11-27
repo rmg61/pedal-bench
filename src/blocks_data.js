@@ -353,7 +353,7 @@ var BLOCKS = {
     ],
     wires: [], ports: { inA: 'RA.0', inB: 'RB.0', out: 'VR1.1' }, portLabels: { inA: 'A wet', inB: 'B clean' }, knobs: [['VR1', 'Blend']] },
 
-  clipper: { name: 'Diode clipper', cat: 'Utility', desc: 'A pair of diodes to ground with an on/off switch. Pick the diode type.',
+  clipper: { name: 'Diode clipper', cat: 'Utility', desc: 'A pair of diodes to ground with an on/off switch. Pick the diode type. Diodes only clip signals bigger than their turn-on voltage (about 0.6 V silicon, 0.3 V germanium, 1.6 V LED), so put it after a boost or gain stage — straight from the guitar it barely does anything.',
     parts: [
       ['resistor', 'R1', 40, 100, 0, 0, { value: '4.7k' }], ['switch', 'SW', 80, 140, 1, 0, { on: true, name: 'Clip' }],
       ['diode', 'D1', 80, 220, 1, 0, { model: '1N4148' }], ['diode', 'D2', 160, 220, 3, 1, { model: '1N4148' }], ['gnd', 'G1', 80, 280, 0, 0, {}]

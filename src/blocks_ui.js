@@ -191,7 +191,7 @@ function renderBlocks() {
         h += '<line class="bdet" x1="' + cx + '" y1="' + (cy - 17) + '" x2="' + cx + '" y2="' + (cy - 14) + '"/>';
         h += '<circle class="bknob' + (pos === 5 ? ' atdet' : '') + '" data-knob="' + c.part.id + '" data-prop="' + c.prop + '" cx="' + cx + '" cy="' + cy + '" r="13"><title>Drag up/down to turn · clicks in at the middle (5)</title></circle>';
         h += '<line class="bknobptr" x1="' + cx + '" y1="' + cy + '" x2="' + (cx + 11 * Math.sin(ang)) + '" y2="' + (cy - 11 * Math.cos(ang)) + '"/>';
-        h += '<text class="bklbl" x="' + cx + '" y="' + (cy + 26) + '" text-anchor="middle">' + esc(c.label) + '</text><text class="bkval" x="' + cx + '" y="' + (cy + 38) + '" text-anchor="middle">' + (c.prop === 'pos' ? (+pos).toFixed(1) : knobText(c.part.type, c.prop, pos)) + '</text>';
+        h += '<text class="bklbl" x="' + cx + '" y="' + (cy + 26) + '" text-anchor="middle">' + esc(c.label) + '</text><text class="bkval edit" data-kedit="' + c.part.id + '|' + c.prop + '" x="' + cx + '" y="' + (cy + 38) + '" text-anchor="middle">' + (c.prop === 'pos' ? (+pos).toFixed(1) : knobText(c.part.type, c.prop, pos)) + '<title>Click to type a value</title></text>';
       } else {
         var on = !!c.part.props.on;
         h += '<rect class="bsw' + (on ? ' on' : '') + '" data-sw="' + c.part.id + '" x="' + (cx - 16) + '" y="' + (cy - 9) + '" width="32" height="18" rx="9"/>';
@@ -283,6 +283,7 @@ function insertIntoLink(nb, w) {
 function overBin(ev) { var r = $('bin').getBoundingClientRect(); return ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top && ev.clientY <= r.bottom; }
 function blkDown(ev) {
   var t = ev.target, w = toWorld(ev.clientX, ev.clientY), d = t.dataset || {};
+  if (d.kedit) { ev.preventDefault(); ev.stopPropagation(); setTimeout(function () { openKnobEdit(t); }, 0); return; }
   if (linking && linking.sticky) {
     // second click of click-to-connect
     var save = linking; linking.sticky = false;

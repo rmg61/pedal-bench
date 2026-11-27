@@ -48,6 +48,19 @@ function dspPre(e) {
     e.wet = e.mix * out; e.dryG = 0;
   }
 }
+// change a delay time while playing without wiping what's already stored (no gap, echoes carry on)
+function dspResize(e, fs, ms) {
+  e.ms = ms;
+  if (e.kind === 'delay' || e.kind === 'pre') {
+    var D2 = Math.max(1, Math.round(ms / 1000 * fs)), nb = new Float64Array(D2), D = e.D, k = Math.min(D, D2);
+    for (var j = 0; j < k; j++) nb[D2 - 1 - j] = e.buf[((e.idx - 1 - j) % D + D) % D];   // newest sample ends up just before the read point
+    e.buf = nb; e.D = D2; e.idx = 0;
+  } else if (e.kind === 'revrev') {
+    var L2 = Math.max(256, Math.round(ms / 1000 * fs)), R2 = 3 * L2, nr = new Float64Array(R2), m = Math.min(e.R, R2, e.n);
+    for (var i = 1; i <= m; i++) nr[(e.n - i) % R2] = e.ring[(e.n - i) % e.R];
+    e.ring = nr; e.L = L2; e.R = R2;
+  }
+}
 function dspPush(e, x) {
   if (e.kind === 'pre') { e.buf[e.idx] = x; if (++e.idx >= e.D) e.idx = 0; }
   if (e.kind === 'delay') { var sv = x + e.fb * e.f; e.buf[e.idx] = 1.5 * Math.tanh(sv / 1.5); if (++e.idx >= e.D) e.idx = 0; }
@@ -527,7 +540,7 @@ function makeEngine(job) {
         case 'VCR': e.rmin = s.rmin; e.rmax = s.rmax; break;
         case 'DSP':
           e.mix = s.mix; if (s.fb != null) e.fb = s.fb; if (s.damp != null) e.damp = s.damp; if (s.bits != null) e.bits = s.bits; if (s.N != null) e.N = s.N;
-          if ((s.kind === 'delay' || s.kind === 'revrev' || s.kind === 'pre') && s.ms !== e.ms) { e.ms = s.ms; dspInit(e, fs); }
+          if ((s.kind === 'delay' || s.kind === 'revrev' || s.kind === 'pre') && s.ms !== e.ms) dspResize(e, fs, s.ms);
           break;
       }
     }
