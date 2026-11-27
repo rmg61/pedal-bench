@@ -55,8 +55,9 @@ function rtStatus() {
 }
 function rtButtons() {
   $('stopBtn').style.display = RT.on || curSrc ? '' : 'none';
-  $('playFx').classList.toggle('on', RT.on && !RT.bypass);
-  $('playClean').classList.toggle('on', RT.on && RT.bypass);
+  $('mStop').style.display = RT.on || curSrc ? '' : 'none';
+  $('playFx').classList.toggle('on', RT.on && !RT.bypass); $('mFx').classList.toggle('on', RT.on && !RT.bypass);
+  $('playClean').classList.toggle('on', RT.on && RT.bypass); $('mClean').classList.toggle('on', RT.on && RT.bypass);
 }
 function rtStart(which) {
   var a = getAudio(); if (!a) return;

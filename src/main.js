@@ -490,7 +490,7 @@ function hideTip() { $('tip').style.display = 'none'; if (hlNet !== -1) { hlNet 
 var binDrag = null;
 $('bin').addEventListener('pointerdown', function (ev) {
   var el = ev.target.closest('.bitem'); if (!el) return;
-  ev.preventDefault();
+  if (ev.pointerType !== 'touch') ev.preventDefault();   // touch: let the strip scroll sideways; drag a part upward to place it
   if (el.dataset.block) {
     binDrag = { block: el.dataset.block, sx: ev.clientX, sy: ev.clientY, moved: false };
     $('ghost').innerHTML = blockIcon(el.dataset.block); return;
@@ -499,9 +499,14 @@ $('bin').addEventListener('pointerdown', function (ev) {
   binDrag = { it: it, sx: ev.clientX, sy: ev.clientY, moved: false };
   var g = $('ghost'); g.innerHTML = binIcon(it.type, it.props);
 });
+$('bin').addEventListener('pointercancel', function () { binDrag = null; $('ghost').style.display = 'none'; });
 window.addEventListener('pointermove', function (ev) {
   if (!binDrag) return;
-  if (!binDrag.moved && Math.hypot(ev.clientX - binDrag.sx, ev.clientY - binDrag.sy) > 4) { binDrag.moved = true; $('ghost').style.display = 'block'; }
+  var ddx = ev.clientX - binDrag.sx, ddy = ev.clientY - binDrag.sy;
+  if (!binDrag.moved && Math.hypot(ddx, ddy) > (ev.pointerType === 'touch' ? 10 : 4)) {
+    if (ev.pointerType === 'touch' && Math.abs(ddx) > Math.abs(ddy)) { binDrag = null; return; } // sideways = scrolling
+    binDrag.moved = true; $('ghost').style.display = 'block';
+  }
   if (binDrag.moved) { var g = $('ghost'); g.style.left = (ev.clientX - 46) + 'px'; g.style.top = (ev.clientY - 30) + 'px'; }
 });
 window.addEventListener('pointerup', function (ev) {
@@ -835,7 +840,7 @@ function scheduleSim(ms) {
   simTimer = setTimeout(runSim, ms == null ? 250 : ms);
 }
 function setStatus(txt, prog) {
-  $('statusTxt').textContent = txt;
+  $('statusTxt').textContent = txt; var ms = $('mStatus'); if (ms) ms.textContent = txt;
   $('prog').style.display = prog == null ? 'none' : 'block';
   if (prog != null) $('prog').firstChild.style.width = Math.round(prog * 100) + '%';
 }
@@ -887,7 +892,7 @@ function drawScope() {
   var r = sim.result, inp = inputSig, liveSnap = RT && RT.on && RT.kind === 'stream' && RT.snap;
   var probeNet = probe != null && r && !liveSnap ? r.pinNet[probe] : null;
   var lanes = [{ name: liveSnap ? 'INPUT · ' + (RT.live ? 'live guitar' : 'loop') + ' (real time)' : 'INPUT · guitar', color: '#8fb8ff', data: liveSnap ? RT.snap.inp : inp, ac: true }];
-  if (liveSnap) { lanes.push({ name: 'OUTPUT · to amp (' + (RT.bypass ? 'bypassed' : 'level-matched') + ')', color: '#ff9a5c', data: RT.snap.out, ac: true, dc: 0 }); inp = RT.snap.inp; }
+  if (liveSnap) { lanes.push({ name: 'OUTPUT · to amp (' + (RT.bypass ? 'bypassed' : $('matchChk').checked ? 'level-matched' : 'real time') + ')', color: '#ff9a5c', data: RT.snap.out, ac: true, dc: 0 }); inp = RT.snap.inp; }
   else lanes.push({ name: 'OUTPUT · to amp', color: '#ff9a5c', data: r ? r.out : null, ac: true, dc: r ? r.outDC : 0 });
   if (probeNet != null && r) {
     var pd = new Float32Array(r.steps); for (var i = 0; i < r.steps; i++) pd[i] = r.data[i * r.rec + probeNet];
@@ -1060,6 +1065,63 @@ $('playFx').addEventListener('click', function () { play('fx'); });
 $('playClean').addEventListener('click', function () { play('clean'); });
 
 /*RTUI*/
+// ---------- phone layout: tabs, menu, mini transport, pinch zoom ----------
+document.body.dataset.tab = 'board';
+function setTab(tb) {
+  document.body.dataset.tab = tb;
+  document.querySelectorAll('#tabs button').forEach(function (b) { b.classList.toggle('on', b.dataset.tab === tb); });
+  if (tb === 'scope') setTimeout(drawScope, 0);
+  if (tb === 'board') setTimeout(function () { render(); }, 0);
+}
+document.querySelectorAll('#tabs button').forEach(function (b) { b.addEventListener('click', function () { setTab(b.dataset.tab); }); });
+$('moreBtn').addEventListener('click', function (ev) { ev.stopPropagation(); document.body.classList.toggle('moreOpen'); });
+document.addEventListener('click', function (ev) {
+  if (!document.body.classList.contains('moreOpen')) return;
+  var inMenu = ev.target.closest && ev.target.closest('#hmore');
+  if (!inMenu || ev.target.closest('button')) document.body.classList.remove('moreOpen');
+});
+$('mClean').addEventListener('click', function () { play('clean'); });
+$('mFx').addEventListener('click', function () { play('fx'); });
+$('mStop').addEventListener('click', function () { $('stopBtn').click(); });
+// two-finger pinch to zoom, two-finger drag to pan (works in both views)
+(function () {
+  var pts = {}, pinch = null;
+  function count() { return Object.keys(pts).length; }
+  function pair() { var k = Object.keys(pts); return [pts[k[0]], pts[k[1]]]; }
+  svg.addEventListener('pointerdown', function (ev) {
+    if (ev.pointerType !== 'touch') return;
+    pts[ev.pointerId] = { x: ev.clientX, y: ev.clientY };
+    if (count() === 2) {
+      var p = pair();
+      pinch = { d: Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y), cx: (p[0].x + p[1].x) / 2, cy: (p[0].y + p[1].y) / 2, s: view.s, tx: view.tx, ty: view.ty };
+      cancelBoardGesture();
+      ev.stopImmediatePropagation();
+    }
+  }, true);
+  svg.addEventListener('pointermove', function (ev) {
+    if (!pts[ev.pointerId]) return;
+    pts[ev.pointerId] = { x: ev.clientX, y: ev.clientY };
+    if (!pinch || count() < 2) return;
+    ev.stopImmediatePropagation();
+    var p = pair(), d = Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y), cx = (p[0].x + p[1].x) / 2, cy = (p[0].y + p[1].y) / 2;
+    var r = svg.getBoundingClientRect(), ns = Math.max(0.25, Math.min(4, pinch.s * d / Math.max(pinch.d, 1)));
+    var wx = (pinch.cx - r.left - pinch.tx) / pinch.s, wy = (pinch.cy - r.top - pinch.ty) / pinch.s;
+    view.s = ns; view.tx = cx - r.left - wx * ns; view.ty = cy - r.top - wy * ns;
+    $('world').setAttribute('transform', 'translate(' + view.tx + ' ' + view.ty + ') scale(' + view.s + ')');
+  }, true);
+  function up(ev) {
+    if (!pts[ev.pointerId]) return;
+    delete pts[ev.pointerId];
+    if (pinch) { ev.stopImmediatePropagation(); if (count() === 0) { pinch = null; render(); } }
+  }
+  svg.addEventListener('pointerup', up, true);
+  svg.addEventListener('pointercancel', up, true);
+})();
+function cancelBoardGesture() {
+  if (drag && drag.kind === 'part' && drag.moved) { undo(); }
+  drag = null; wiring = null; $('tempG').innerHTML = ''; svg.classList.remove('panning');
+  if (typeof blkCancel === 'function') blkCancel();
+}
 // ---------- play controls ----------
 function buildNoteSel() {
   var s = $('noteSel'), h = '';

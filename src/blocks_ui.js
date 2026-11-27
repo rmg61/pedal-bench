@@ -330,6 +330,12 @@ function finishWithTarget(L, tgt) {
   if (L.picked) { changed(); return; }
   render();
 }
+// a second finger landed (pinch): abandon whatever the first finger started
+function blkCancel() {
+  var b = bdrag, L = linking; bdrag = null; linking = null; $('tempG').innerHTML = ''; $('bin').classList.remove('trash');
+  if ((b && b.moved && (b.kind === 'block' || b.kind === 'knob')) || (L && L.picked)) { undo(); return; }
+  render();
+}
 function blkMove(ev) {
   var w = toWorld(ev.clientX, ev.clientY);
   if (linking) {

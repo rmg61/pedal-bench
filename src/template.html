@@ -196,6 +196,53 @@ details.more{margin-top:6px}details.more summary{cursor:pointer;color:var(--dim)
 #help h2,.modal h2{margin:0 0 8px;font-size:17px}
 #help kbd{font-family:var(--mono);background:#2a2e36;border:1px solid #3a3f49;border-radius:4px;padding:0 5px;font-size:11.5px}
 #help ul{padding-left:18px;margin:6px 0}
+
+/* ---------- phone layout ---------- */
+#hmore{display:contents}
+#moreBtn,#mtrans,#tabs{display:none}
+@media (max-width:820px){
+  html,body{height:100%;overflow:hidden}
+  #app{height:100vh;height:100dvh;grid-template-columns:100%;grid-template-rows:48px minmax(0,1fr) auto auto 58px}
+  header{grid-column:1;gap:6px;padding:0 8px;position:relative}
+  .brand{font-size:0;margin-right:0;gap:0}
+  #docName,header .sep,#status{display:none}
+  #exSel{flex:1;min-width:0;font-size:15px;padding:7px 8px}
+  #exLoad,#moreBtn{padding:7px 10px;font-size:15px}
+  #moreBtn{display:block}
+  #hmore{display:none;position:fixed;top:52px;right:8px;z-index:50;flex-direction:column;align-items:stretch;gap:8px;background:#161a21;border:1px solid var(--line);border-radius:10px;padding:12px;box-shadow:0 10px 30px rgba(0,0,0,.6);min-width:210px}
+  body.moreOpen #hmore{display:flex}
+  #hmore button,#hmore label{font-size:15px;padding:9px 12px;text-align:left}
+  #hmore select{font-size:15px}
+  header .grow{display:none}
+  /* tabs */
+  #boardWrap,#bin,#scopeWrap,#side,#hint{display:none}
+  body[data-tab=board] #boardWrap{display:block;grid-row:2}
+  body[data-tab=board] #bin{display:flex;grid-row:3;touch-action:pan-x}
+  body[data-tab=scope] #scopeWrap{display:flex;grid-row:2/4}
+  body[data-tab=scope] #scope{flex:1;height:auto;min-height:0}
+  body[data-tab=play] #side,body[data-tab=knobs] #side{display:block;grid-row:2/4;grid-column:1;border-left:0;padding:10px 10px 24px}
+  body[data-tab=play] #side>.card:not(#playCard){display:none}
+  body[data-tab=knobs] #playCard{display:none}
+  #scopeToggle{display:none}
+  #mtrans{display:flex;grid-row:4;align-items:center;gap:6px;padding:6px 8px;background:#14171d;border-top:1px solid var(--line)}
+  body[data-tab=play] #mtrans{display:none}
+  #mtrans button{padding:9px 12px;font-size:15px}
+  #mtrans button.on{outline:2px solid var(--accent);outline-offset:1px}
+  #mStatus{flex:1;min-width:0;font-family:var(--mono);font-size:11px;color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:right}
+  #tabs{display:flex;grid-row:5;background:#101216;border-top:1px solid var(--line)}
+  #tabs button{flex:1;border:0;border-radius:0;background:none;color:var(--dim);font-size:20px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:4px 0}
+  #tabs button span{font-size:11px;font-weight:600;letter-spacing:.04em}
+  #tabs button.on{color:var(--accent)}
+  /* bigger touch targets */
+  .seg button{padding:9px 10px;font-size:14px}
+  .play button{padding:12px 8px;font-size:15px}
+  .krow{grid-template-columns:80px 1fr 58px}
+  input[type=range]{height:28px}
+  .modesw button{padding:8px 12px}
+  #zoomCtl button{padding:8px 12px;font-size:15px}
+  .bitem{min-width:76px}
+  #restoreBar{left:8px;right:8px;font-size:13px}
+}
 </style>
 </head>
 <body>
@@ -205,6 +252,8 @@ details.more{margin-top:6px}details.more summary{cursor:pointer;color:var(--dim)
     <span class="sep"></span>
     <select id="exSel" title="Example circuits"></select>
     <button id="exLoad" title="Load this example again (resets any changes you made to it)">Reload</button>
+    <button id="moreBtn" title="More: undo, save, open, supply, help">⋯</button>
+    <div id="hmore">
     <span class="sep"></span>
     <button id="undoBtn" title="Undo (Ctrl+Z)">↶ Undo</button>
     <button id="redoBtn" title="Redo (Ctrl+Shift+Z)">↷ Redo</button>
@@ -215,9 +264,10 @@ details.more{margin-top:6px}details.more summary{cursor:pointer;color:var(--dim)
     <label class="chk" title="Supply voltage for every +V symbol and op-amp">Supply
       <select id="supplySel"><option value="9">9 V</option><option value="12">12 V</option><option value="18">18 V</option></select></label>
     <label class="chk" id="biasLbl" title="Show DC bias voltages on the schematic"><input type="checkbox" id="biasChk"> Bias volts</label>
+    <button id="helpBtn">Help</button>
+    </div>
     <div class="grow"></div>
     <div id="status"><div id="prog"><i></i></div><span id="statusTxt">Ready</span></div>
-    <button id="helpBtn">Help</button>
   </header>
 
   <aside id="bin"></aside>
@@ -261,9 +311,9 @@ details.more{margin-top:6px}details.more summary{cursor:pointer;color:var(--dim)
   </section>
 
   <aside id="side">
-    <div class="card">
+    <div class="card" id="playCard">
       <h3>Play</h3>
-      <div class="row"><div class="seg" id="modeSeg"><button data-m="note" class="on">Note</button><button data-m="chord">Chord</button><button data-m="riff" title="Short loops: chugs, licks, arpeggios, stabs">Riff</button><button data-m="rec" title="Use your own clean guitar recording">File</button><button data-m="live" title="Plug in your guitar (audio interface or mic) and play through the pedal">🎸 Live</button></div></div>
+      <div class="row"><div class="seg" id="modeSeg"><button data-m="note" class="on">Note</button><button data-m="chord">Chord</button><button data-m="riff" title="Short loops: chugs, licks, arpeggios, stabs">Riff</button><button data-m="rec" title="Use your own clean guitar recording">File</button><button data-m="live" title="Plug in your guitar (audio interface or mic) and play through the pedal">Live</button></div></div>
       <div class="row liveOnly" style="display:none"><div class="note">Plays your guitar through the pedal in real time. Use an audio interface (or the mic) and headphones. Turn knobs while you play.</div></div>
       <div class="row synthOnly"><select id="noteSel" style="flex:1"></select></div>
       <div class="row synthOnly"><label>Pickup</label><select id="pickupSel" style="flex:1"><option value="bridge-hb">Bridge humbucker</option><option value="neck-hb">Neck humbucker</option><option value="bridge-sc">Bridge single-coil</option><option value="neck-sc">Neck single-coil</option></select></div>
@@ -283,8 +333,10 @@ details.more{margin-top:6px}details.more summary{cursor:pointer;color:var(--dim)
     </div>
     <div class="card" id="knobCard"><h3>Knobs &amp; switches <button id="resetKnobs" class="mini" title="Put every knob and switch back to its starting position">Reset all</button></h3><div id="knobs"></div><datalist id="detent5"><option value="5"></option></datalist></div>
     <div class="card insp" id="inspCard"><h3>Selected</h3><div id="insp"></div></div>
-    <div class="card"><h3>Circuit check</h3><div id="msgs"></div></div>
+    <div class="card" id="checkCard"><h3>Circuit check</h3><div id="msgs"></div></div>
   </aside>
+  <div id="mtrans"><button id="mClean">Clean</button><button id="mFx" class="primary">▶ Pedal</button><button id="mStop">■</button><span id="mStatus"></span></div>
+  <nav id="tabs"><button data-tab="board" class="on">▦<span>Board</span></button><button data-tab="play">▶<span>Play</span></button><button data-tab="knobs">◎<span>Knobs</span></button><button data-tab="scope">∿<span>Scope</span></button></nav>
 </div>
 <div id="ghost"></div>
 <div id="saveDlg" class="modal"><div class="box">
