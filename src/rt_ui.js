@@ -27,6 +27,13 @@ function scriptPlayer(a, live, prefill) {
   sp.attachPort = function (p) { wp = p; p.onmessage = function (ev) { var d = ev.data; for (var i = 0; i < d.length; i++) { ring[w & (N - 1)] = d[i]; w++; } }; };
   return sp;
 }
+// every sound goes through one master output, so Stop can always silence everything at once
+var masterBus = null, liveWorkers = [];
+function masterOut(a) { if (!masterBus) { masterBus = a.createGain(); masterBus.connect(a.destination); } return masterBus; }
+function silenceAll() {
+  if (masterBus) { try { masterBus.disconnect(); } catch (e) { } masterBus = null; }
+  liveWorkers.forEach(function (w) { try { w.terminate(); } catch (e) { } }); liveWorkers = [];
+}
 function outChain(a) {
   var first = a.createGain(), node = first;
   if ($('cabChk').checked) {
@@ -36,7 +43,7 @@ function outChain(a) {
     var lp2 = a.createBiquadFilter(); lp2.type = 'lowpass'; lp2.frequency.value = 6000; lp2.Q.value = 0.6;
     node.connect(hp); hp.connect(pkf); pkf.connect(lp1); lp1.connect(lp2); node = lp2;
   }
-  var gn = a.createGain(); gn.gain.value = +$('volSl').value; node.connect(gn); gn.connect(a.destination);
+  var gn = a.createGain(); gn.gain.value = +$('volSl').value; node.connect(gn); gn.connect(masterOut(a));
   return { input: first, vol: gn };
 }
 function resampleTo(x, from, to) {
@@ -54,6 +61,9 @@ function rtStatus() {
   setStatus(t);
 }
 function rtButtons() {
+  var fxOn = RT.on && !RT.bypass, clOn = RT.on && RT.bypass;
+  $('playFx').textContent = fxOn ? '■ Stop' : '▶ Play pedal'; $('mFx').textContent = fxOn ? '■ Stop' : '▶ Pedal';
+  $('playClean').textContent = clOn ? '■ Stop' : '▶ Clean guitar'; $('mClean').textContent = clOn ? '■ Stop' : 'Clean';
   $('stopBtn').style.display = RT.on || curSrc ? '' : 'none';
   $('mStop').style.display = RT.on || curSrc ? '' : 'none';
   $('playFx').classList.toggle('on', RT.on && !RT.bypass); $('mFx').classList.toggle('on', RT.on && !RT.bypass);
@@ -66,7 +76,9 @@ function rtStart(which) {
   var nl = buildNetlist(circuit, supply);
   if (nl.errors.length) { flashMsg(); audioProblem('The circuit has a problem (see Circuit check), so there’s nothing to play yet.'); sim.nl = nl; renderSide(); return; }
   if (curSrc) { try { curSrc.stop(); } catch (e) { } curSrc = null; }
-  RT.on = true; RT.live = live; RT.bypass = which === 'clean'; RT.snap = null; RT.load = 0;
+  RT.on = true; RT.live = live; RT.bypass = which === 'clean'; RT.snap = null; RT.load = 0; RT.kind = 'starting';
+  var token = RT.token = (RT.token || 0) + 1;
+  rtButtons();
   if (!live && RT.slowFor === circuitKey()) { rtPrerender(); return; }
   setStatus(live ? 'Starting live input…' : 'Starting real-time loop…');
   var loop = null, cg;
@@ -76,11 +88,14 @@ function rtStart(which) {
     return new AudioWorkletNode(a, 'pb-rt', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1], processorOptions: { live: live, prefill: live ? 1536 : 4096 } });
   }, function () { return scriptPlayer(a, live, live ? 2048 : 4096); });
   Promise.all([nodeP, micP]).then(function (res) {
-    if (!RT.on) return;
     var node = res[0], stream = res[1];
+    if (!RT.on || token !== RT.token) {   // stopped (or restarted) while we were starting: throw this one away
+      try { node.disconnect(); } catch (e) { } if (stream) stream.getTracks().forEach(function (t) { t.stop(); });
+      return;
+    }
     var ch = new MessageChannel();
     if (node.attachPort) node.attachPort(ch.port2); else node.port.postMessage({ port: ch.port2 }, [ch.port2]);
-    var w = new Worker(workerURL);
+    var w = new Worker(workerURL); liveWorkers.push(w);
     RT.worker = w; RT.node = node; RT.kind = 'stream';
     RT.chain = outChain(a); node.connect(RT.chain.input);
     if (stream) { RT.mic = stream; RT.micSrc = a.createMediaStreamSource(stream); RT.micSrc.connect(node); }
@@ -98,7 +113,8 @@ function rtStart(which) {
     RT.sentSig = JSON.stringify(nl.job);
     rtButtons(); rtStatus();
   }).catch(function (e) {
-    RT.on = false; rtButtons();
+    if (token !== RT.token) return;
+    RT.on = false; RT.kind = null; rtButtons();
     if (live) audioProblem(micMessage(e)); else audioProblem('Couldn’t start real-time playback: ' + (e && e.message || e));
   });
 }
@@ -183,7 +199,21 @@ function rtInputChanged() {
 }
 var scopeRAF = 0;
 function requestScope() { if (scopeRAF) return; scopeRAF = requestAnimationFrame(function () { scopeRAF = 0; drawScope(); }); }
-$('stopBtn').addEventListener('click', function () { if (RT.on) rtStop(); if (curSrc) { try { curSrc.stop(); } catch (e) { } curSrc = null; setStatus('Stopped'); } rtButtons(); });
+function stopAll() {
+  pendingPlay = null; pendingLoop = false;
+  if (RT.on || RT.kind) { RT.token = (RT.token || 0) + 1; rtStop(); }
+  if (curSrc) { try { curSrc.stop(); } catch (e) { } curSrc = null; }
+  silenceAll(); playMark = null;
+  RT.on = false; RT.kind = null; rtButtons(); setStatus('Stopped'); drawScope();
+}
+$('stopBtn').addEventListener('click', stopAll);
+// Space bar: play / stop the pedal
+window.addEventListener('keydown', function (ev) {
+  if (ev.code !== 'Space' || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+  var t = ev.target; if (t && (t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA' || t.tagName === 'BUTTON' || t.isContentEditable)) return;
+  ev.preventDefault();
+  if (RT.on || curSrc) stopAll(); else play('fx');
+});
 $('volSl').addEventListener('input', function () { if (RT.chain) RT.chain.vol.gain.setTargetAtTime(+this.value, actx.currentTime, 0.02); });
 $('matchChk').addEventListener('change', function () { if (RT.on) { if (RT.kind === 'stream' && RT.worker) RT.worker.postMessage({ type: 'rt-set', match: this.checked, cleanGain: RT.live ? liveCleanGain() : rtCleanGain(makeInput()) }); else rtSwapLoop(); } });
 $('cabChk').addEventListener('change', function () { if (RT.on && RT.chain) { var a = actx, old = RT.chain; RT.chain = outChain(a); if (RT.node) { RT.node.disconnect(); RT.node.connect(RT.chain.input); } if (RT.src) { RT.src.g.disconnect(); RT.src.g.connect(RT.chain.input); } old.vol.disconnect(); } });

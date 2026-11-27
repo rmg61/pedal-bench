@@ -1044,7 +1044,11 @@ function prepBuffer(src, isFx) {
   return buf;
 }
 function startPlayback(which) {
-  if (RT.on) { if (RT.kind === 'stream' || RT.kind === 'prerender') { rtSetBypass(which === 'clean'); return; } }
+  if (RT.on) {
+    if (RT.kind === 'starting') return;                       // already starting: ignore extra presses
+    if ((which === 'fx') === !RT.bypass) { stopAll(); return; } // pressing the button that's playing stops it
+    rtSetBypass(which === 'clean'); return;                   // the other button switches pedal <-> clean
+  }
   if ($('loopChk').checked || input.mode === 'live') { rtStart(which); return; }
   if (curSrc) { try { curSrc.stop(); } catch (e) { } curSrc = null; }
   var src = which === 'fx' ? sim.result.out : makeInput();
@@ -1221,5 +1225,5 @@ if (saved) {
   } catch (e) { }
 }
 // expose for testing
-window.__pb = { get sim() { return sim; }, get circuit() { return circuit; }, play: play, setMode: setMode, get mode() { return mode; }, get rt() { return RT; }, changed: function () { changed(); }, tap: function () { if (!RT.chain) return null; if (!RT.an) { RT.an = actx.createAnalyser(); RT.an.fftSize = 8192; } RT.chain.vol.connect(RT.an); var d = new Float32Array(8192); RT.an.getFloatTimeDomainData(d); var s = 0; for (var i = 0; i < d.length; i++) s += d[i] * d[i]; return Math.sqrt(s / d.length); } };
+window.__pb = { get sim() { return sim; }, get circuit() { return circuit; }, play: play, setMode: setMode, get mode() { return mode; }, get rt() { return RT; }, dbg: function () { return { workers: liveWorkers.length, master: !!masterBus, on: RT.on, kind: RT.kind, fx: $('playFx').textContent }; }, changed: function () { changed(); }, tap: function () { if (!RT.chain) return null; if (!RT.an) { RT.an = actx.createAnalyser(); RT.an.fftSize = 8192; } RT.chain.vol.connect(RT.an); var d = new Float32Array(8192); RT.an.getFloatTimeDomainData(d); var s = 0; for (var i = 0; i < d.length; i++) s += d[i] * d[i]; return Math.sqrt(s / d.length); } };
 })();
