@@ -23,7 +23,7 @@ var BIN = [
     { key: 'gepnp', type: 'pnp', name: 'Germanium PNP', ds: 'AC128, NKT275 fuzz', props: { model: 'AC128' } },
     { key: 'jfet', type: 'jfet', name: 'N-channel JFET', ds: 'J201, 2N5457', props: { model: 'J201' } }
   ] },
-  { cat: 'Op-amps & chips', items: [
+  { cat: 'Op-amps & chips', items: Object.keys(CHIPDEF).map(function (k) { var C = CHIPDEF[k], pr = { name: C.label.charAt(0) + C.label.slice(1).toLowerCase() }; C.knobs.forEach(function (kn) { pr[kn[0]] = kn[2]; }); return { key: k, type: k, name: C.name, ds: C.ds, props: pr }; }).concat([
     { key: 'opamp', type: 'opamp', name: 'TL072', ds: 'Low-noise JFET, all-rounder', props: { model: 'TL072' } },
     { key: 'op4558', type: 'opamp', name: 'JRC4558', ds: 'Classic overdrive chip', props: { model: 'JRC4558' } },
     { key: 'opa2134', type: 'opamp', name: 'OPA2134', ds: 'Hi-fi upgrade, 8 MHz', props: { model: 'OPA2134' } },
@@ -39,7 +39,7 @@ var BIN = [
     { key: 'lfo', type: 'lfo', name: 'LFO', ds: 'Slow 0–5 V triangle wave for modulation', props: { rate: 4, name: 'Rate' } },
     { key: 'envf', type: 'envf', name: 'Envelope follower', ds: 'Turns picking strength into 0–5 V (for touch wah)', props: { sens: 5, decay: 5, name: 'Envelope' } },
     { key: 'vcr', type: 'vcr', name: 'OTA / voltage-controlled resistor', ds: '2.2k–47k set by its control pin (0–5 V)', props: { rmin: '2.2k', rmax: '47k' } }
-  ] },
+  ]) },
   { cat: 'Connections', items: [
     { key: 'injack', type: 'injack', name: 'Input jack', ds: 'Your guitar plugs in here', props: {} },
     { key: 'outjack', type: 'outjack', name: 'Output jack', ds: 'Goes to the amp (1 MΩ)', props: {} },
@@ -71,8 +71,16 @@ var CHIP_KNOBS = {
   lfo: [['rate', 'Rate', 4]],
   envf: [['sens', 'Sensitivity', 5], ['decay', 'Decay', 5]]
 };
+Object.keys(CHIPDEF).forEach(function (k) {
+  var C = CHIPDEF[k];
+  TYPE_NAME[k] = C.name; REF_PREFIX[k] = C.ref; BBOX[k] = [-32, -20, 64, 40];
+  CHIP_KNOBS[k] = C.knobs.map(function (kn) { return [kn[0], kn[1], kn[2]]; });
+});
+function chipKnob(type, prop) { var C = CHIPDEF[type]; if (!C) return null; for (var i = 0; i < C.knobs.length; i++) if (C.knobs[i][0] === prop) return C.knobs[i]; return null; }
+
 function knobText(type, prop, v) {
   v = v == null ? 5 : +v;
+  var ck = chipKnob(type, prop); if (ck) { var cr = ck[3](v); return cr ? cr.text : v.toFixed(1); }
   if (type === 'predelay' && prop === 'time') return Math.round(preMs(v)) + ' ms';
   if (type === 'gate' && prop === 'thr') return Math.round(gateThrDb(v)) + ' dB';
   if (type === 'gate' && prop === 'decay') return Math.round(gateRelMs(v)) + ' ms';
@@ -88,6 +96,7 @@ function knobText(type, prop, v) {
 function arrowPoly(pts, cls) { return '<path class="' + (cls || 'symfill') + '" d="M' + pts.map(function (p) { return p.join(' '); }).join('L') + 'Z"/>'; }
 function symbol(p) {
   var pr = p.props || {};
+  if (CHIPDEF[p.type]) return '<rect class="jackbody" x="-30" y="-18" width="60" height="36" rx="4"/><path class="sym" d="M-40 0H-30M30 0H40"/><text class="chiplbl" x="0" y="4" text-anchor="middle">' + CHIPDEF[p.type].ref + '</text>';
   switch (p.type) {
     case 'resistor': return '<path class="sym" d="M-40 0H-24L-20 -8L-12 8L-4 -8L4 8L12 -8L20 8L24 0H40"/>';
     case 'cap': return '<path class="sym" d="M-40 0H-5M5 0H40M-5 -14V14M5 -14V14"/>';
@@ -361,6 +370,9 @@ function partLabels(p) {
     case 'injack': txt(-10, 1, 'IN', 'big'); txt(-10, -22, 'guitar', 'ref'); break;
     case 'outjack': txt(10, 1, 'OUT', 'big'); txt(10, -22, 'to amp', 'ref'); break;
     case 'vcc': txt(0, -10, '+' + supply + 'V', 'big'); break;
+    case 'chorus': case 'ringmod': case 'comp': case 'geq': case 'pitch': case 'tape': {
+      var CD = CHIPDEF[p.type]; side(0, -32, CD.label + ' ' + CD.knobs.slice(0, 2).map(function (kn) { return knobText(p.type, kn[0], pr[kn[0]] == null ? kn[2] : pr[kn[0]]); }).join(' · '), p.ref, 'knob'); break;
+    }
     case 'gate': side(0, -32, 'GATE ' + knobText('gate', 'thr', pr.thr) + ' · ' + knobText('gate', 'decay', pr.decay), p.ref, 'knob'); break;
     case 'predelay': side(0, -32, 'PRE-DELAY ' + Math.round(preMs(pr.time == null ? 4 : pr.time)) + 'ms', p.ref, 'knob'); break;
     case 'delay': side(0, -32, 'DELAY ' + Math.round(delayMs(pr.time == null ? 5 : pr.time)) + 'ms', p.ref + ' · rep ' + (+(pr.repeats || 0)).toFixed(1) + ' · mix ' + (+(pr.mix || 0)).toFixed(1), 'knob'); break;
@@ -676,6 +688,7 @@ $('resetKnobs').addEventListener('click', resetControls);
 // ----- typing a knob value -----
 // knobs that show real units (ms, Hz, kHz, bits) take values in those units; plain knobs take 0-10
 function knobReal(type, prop, v) {
+  var ck = chipKnob(type, prop); if (ck) { var cr = ck[3](v); return cr && cr.u !== '' ? { v: cr.v, u: cr.u } : cr ? { v: cr.v, u: 'n' } : null; }
   if (type === 'predelay' && prop === 'time') return { v: preMs(v), u: 'ms' };
   if (type === 'gate' && prop === 'thr') return { v: gateThrDb(v), u: 'dB' };
   if (type === 'gate' && prop === 'decay') return { v: gateRelMs(v), u: 'ms' };
@@ -698,7 +711,7 @@ function parseKnobValue(type, prop, text) {
   if (r0.u === 'ms' && unit === 's') target = n * 1000;
   if (r0.u === 'Hz' && unit === 'khz') target = n * 1000;
   if (r0.u === 'kHz' && unit === 'hz') target = n / 1000;
-  if (r0.u === 'dB' && n > 0) target = -n;   // "50 dB" for a threshold means -50 dB
+  if (r0.u === 'dB' && n > 0 && type === 'gate') target = -n;   // "50 dB" for a gate threshold means -50 dB
   // knob mappings are monotonic: pick the position whose value is closest
   var best = 0, bd = 1e18;
   for (var i = 0; i <= 1000; i++) { var pos = i / 100, d = Math.abs(knobReal(type, prop, pos).v - target); if (d < bd - 1e-9) { bd = d; best = pos; } }
@@ -750,7 +763,7 @@ $('knobs').addEventListener('click', function (ev) {
   var id = ev.target.dataset.sw; if (!id) return;
   var p = partById(id); pushUndo(); p.props.on = !p.props.on; changed();
 });
-var CTL_KEYS = ['pos', 'on', 'time', 'repeats', 'mix', 'bits', 'rate', 'decay', 'sens', 'thr'];
+var CTL_KEYS = ctlProps();
 function ctlPick(props) { var o = {}; CTL_KEYS.forEach(function (k) { if (props && props[k] != null) o[k] = props[k]; }); return o; }
 // Center detent: within ±0.4 of the middle, knobs and sliders click into 5
 function detent(v) { return Math.abs(v - 5) < 0.4 ? 5 : v; }
@@ -831,6 +844,10 @@ function renderInspector() {
   if (p.type === 'vcr') {
     h += '<div class="desc">A resistance set by the voltage on its control pin: 0 V gives the low value, 5 V the high value (sweeping smoothly in between). This is how OTA chips like the CA3094/LM13700 act in phasers.</div>';
     h += '<div class="row"><label>Low</label><input type="text" id="iRmin" value="' + esc(pr.rmin || '2.2k') + '"></div><div class="row"><label>High</label><input type="text" id="iRmax" value="' + esc(pr.rmax || '47k') + '"></div>';
+  }
+  if (CHIPDEF[p.type]) {
+    h += '<div class="desc">' + esc(CHIPDEF[p.type].desc) + '</div>';
+    h += '<div class="bias">' + CHIPDEF[p.type].knobs.map(function (kn) { return kn[1] + ' ' + knobText(p.type, kn[0], pr[kn[0]] == null ? kn[2] : pr[kn[0]]); }).join(' · ') + '</div>';
   }
   if (p.type === 'gate') {
     h += '<div class="desc">A noise gate chip, modelled as one part (like the VCA and detector in a Boss NS-2): it lets the signal through while it is louder than the threshold, and fades it to silence (over the Decay time) once you stop playing. It opens in under a millisecond and stays open 30 ms after the signal drops, closing only 6 dB below the threshold so it doesn’t chatter.</div>';

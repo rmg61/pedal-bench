@@ -74,6 +74,48 @@ function potTaper(p, taper) {
 }
 
 // Pin layout per type (local coords, grid 20)
+
+// ---------- chip registry: behavioural chips defined in one place ----------
+// knobs: [prop, label, default, toReal(v) -> {v, u, text}] ; build(props) -> DSP element parameters
+function lg(a, b, t) { return a * Math.pow(b / a, Math.max(0, Math.min(10, t)) / 10); }
+function knv(pr, k, d) { return pr[k] == null ? d : +pr[k]; }
+var PITCH_STEPS = [-24, -12, -7, -5, -2, 0, 2, 5, 7, 12, 24];
+function pitchSemis(t) { return PITCH_STEPS[Math.round(Math.max(0, Math.min(10, t)))]; }
+function semisText(s) { if (s === 0) return 'unison'; var a = Math.abs(s), n = a === 24 ? '2 oct' : a === 12 ? '1 oct' : a === 7 ? '5th' : a === 5 ? '4th' : a === 2 ? 'whole step' : a + ' st'; return (s > 0 ? '+' : '−') + n; }
+var TAPE_MODES = ['', 'head 1', 'head 2', 'head 3', 'heads 1+2', 'heads 2+3', 'heads 1+3', 'heads 1+2+3'];
+var CHIPDEF = {
+  chorus: { name: 'Chorus chip', ref: 'CH', label: 'CHORUS', ds: 'BBD-style chorus (like a Boss CE-2)',
+    desc: 'A chorus chip, modelled as one part (like the bucket-brigade delay chip and LFO in a Boss CE-2): it mixes your signal with a copy delayed by a few milliseconds, with the delay swept slowly up and down, so the copy goes slightly in and out of tune. The delayed copy is darkened like a BBD.',
+    knobs: [['rate', 'Rate', 4, function (v) { var h = lg(0.2, 6, v); return { v: h, u: 'Hz', text: (h < 1 ? h.toFixed(2) : h.toFixed(1)) + ' Hz' }; }], ['depth', 'Depth', 5], ['mix', 'Mix', 7]],
+    build: function (pr) { return { kind: 'chorus', rate: lg(0.2, 6, knv(pr, 'rate', 4)), depth: 0.0002 + 0.0045 * knv(pr, 'depth', 5) / 10, mix: knv(pr, 'mix', 7) / 10, dryG: 1 - 0.3 * knv(pr, 'mix', 7) / 10 }; } },
+  ringmod: { name: 'Ring modulator chip', ref: 'RM', label: 'RING MOD', ds: 'Multiplies the signal by a tone: bells, robots',
+    desc: 'A ring modulator, modelled as one part (an oscillator and a four-quadrant multiplier, the job a diode ring does in a vintage unit): the output is your signal times a sine-wave carrier, so every note becomes the sum and difference of its frequencies with the carrier — metallic, bell-like and out of key.',
+    knobs: [['freq', 'Frequency', 5, function (v) { var h = lg(30, 2000, v); return { v: h, u: 'Hz', text: h < 100 ? h.toFixed(1) + ' Hz' : Math.round(h) + ' Hz' }; }], ['mix', 'Mix', 10]],
+    build: function (pr) { var m = knv(pr, 'mix', 10) / 10; return { kind: 'ring', freq: lg(30, 2000, knv(pr, 'freq', 5)), mix: m, dryG: 1 - m }; } },
+  comp: { name: 'Compressor chip', ref: 'CP', label: 'COMP', ds: 'Evens out volume, adds sustain (Dyna Comp style)',
+    desc: 'A compressor, modelled as one part (the detector and gain cell that an OTA does in an MXR Dyna Comp or Ross): it turns loud picking down and lets quiet notes and decaying tails come up, so chords sustain and the volume stays even. Sustain sets how hard it squeezes, Attack how quickly it reacts (slow lets the pick click through), Level the output.',
+    knobs: [['sus', 'Sustain', 5, function (v) { return { v: 2 + 1.8 * v, u: ':1', text: (2 + 1.8 * v).toFixed(1) + ':1' }; }], ['att', 'Attack', 4, function (v) { var a = lg(1, 50, v); return { v: a, u: 'ms', text: a.toFixed(a < 10 ? 1 : 0) + ' ms' }; }], ['lvl', 'Level', 5, function (v) { var d = (v - 5) * 2.4; return { v: d, u: 'dB', text: (d > 0 ? '+' : '') + d.toFixed(1) + ' dB' }; }]],
+    build: function (pr) { var s = knv(pr, 'sus', 5); return { kind: 'comp', ratio: 2 + 1.8 * s, thr: Math.pow(10, (-24 - 2.2 * s) / 20), att: lg(1, 50, knv(pr, 'att', 4)) / 1000, rel: 0.25, lvl: Math.pow(10, (knv(pr, 'lvl', 5) - 5) * 2.4 / 20), dryG: 0 }; } },
+  geq: { name: '7-band EQ chip', ref: 'EQ', label: '7-BAND EQ', ds: 'Graphic EQ: 100 Hz to 6.4 kHz sliders',
+    desc: 'A 7-band graphic equaliser, modelled as one part (the band filters a Boss GE-7 builds from gyrators): seven sliders at 100, 200, 400, 800 Hz and 1.6, 3.2, 6.4 kHz, each ±15 dB, plus an overall Level (±15 dB). 5 is flat.',
+    knobs: [['b1', '100', 5, eqT], ['b2', '200', 5, eqT], ['b3', '400', 5, eqT], ['b4', '800', 5, eqT], ['b5', '1.6k', 5, eqT], ['b6', '3.2k', 5, eqT], ['b7', '6.4k', 5, eqT], ['lvl', 'Level', 5, eqT]],
+    build: function (pr) { var g = []; for (var i = 1; i <= 7; i++) g.push((knv(pr, 'b' + i, 5) - 5) * 3); return { kind: 'geq', gains: g.join(','), lvl: Math.pow(10, (knv(pr, 'lvl', 5) - 5) * 3 / 20), dryG: 0 }; } },
+  pitch: { name: 'Pitch shifter chip', ref: 'PS', label: 'PITCH', ds: 'Whammy-style pitch shift with a treadle',
+    desc: 'A pitch shifter, modelled as one part (the DSP inside a Whammy-style pedal): it re-plays your signal faster or slower from a short memory, crossfading two read heads so the shift is continuous. Interval picks how far the pedal shifts at full treadle; Position is the treadle (0 = no shift, 10 = the full interval — sweep it for dive bombs and octave screams); Mix blends the dry signal back in for harmonies.',
+    knobs: [['intv', 'Interval', 9, function (v) { var s = pitchSemis(v); return { v: s, u: 'st', text: semisText(s) }; }], ['pos', 'Position', 10, function (v) { return { v: v * 10, u: '%', text: Math.round(v * 10) + '%' }; }], ['mix', 'Mix', 10]],
+    build: function (pr) { var m = knv(pr, 'mix', 10) / 10; return { kind: 'pitch', semis: pitchSemis(knv(pr, 'intv', 9)) * knv(pr, 'pos', 10) / 10, mix: m, dryG: 1 - m }; } },
+  tape: { name: 'Tape echo chip', ref: 'TE', label: 'TAPE ECHO', ds: 'Space Echo–style tape delay with 3 heads',
+    desc: 'A tape echo, modelled as one part (the tape loop, record head and three playback heads of a Roland Space Echo–style machine): repeats come off up to three heads at 1×, 2× and 3× the repeat time, each pass through the tape gets darker and slightly saturated, and the tape speed wobbles a little (wow and flutter). Intensity is the feedback — past about 8 it runs away into the classic self-oscillation.',
+    knobs: [['time', 'Repeat', 5, function (v) { var t = lg(60, 400, v); return { v: t, u: 'ms', text: Math.round(t) + ' ms' }; }], ['inten', 'Intensity', 5], ['echo', 'Echo', 6], ['mode', 'Mode', 7, function (v) { var k = Math.max(1, Math.min(7, Math.round(1 + v * 0.6))); return { v: k, u: '', text: TAPE_MODES[k] }; }]],
+    build: function (pr) { return { kind: 'tape', tms: lg(60, 400, knv(pr, 'time', 5)), fb: 1.15 * knv(pr, 'inten', 5) / 10, echo: knv(pr, 'echo', 6) / 10 * 1.2, mode: Math.max(1, Math.min(7, Math.round(1 + knv(pr, 'mode', 7) * 0.6))), dryG: 1 }; } }
+};
+function eqT(v) { var d = Math.round((v - 5) * 30) / 10; return { v: d, u: 'dB', text: (d > 0 ? '+' : '') + d + 'dB' }; }
+Object.keys(CHIPDEF).forEach(function (k) {
+  var C = CHIPDEF[k];
+  C.knobs.forEach(function (kn) { if (!kn[3]) kn[3] = function (v) { return null; }; });
+});
+var CTL_BASE = ['pos', 'on', 'time', 'repeats', 'mix', 'bits', 'rate', 'decay', 'sens', 'thr'];
+function ctlProps() { var o = CTL_BASE.slice(); Object.keys(CHIPDEF).forEach(function (k) { CHIPDEF[k].knobs.forEach(function (kn) { if (o.indexOf(kn[0]) < 0) o.push(kn[0]); }); }); return o; }
 var PINDEF = {
   resistor: [[-40, 0], [40, 0]],
   cap: [[-40, 0], [40, 0]],
@@ -114,6 +156,7 @@ function pinPositions(part) {
 }
 
 // Build netlist. Returns {nets, pinNet, job, errors, warnings, outNet, inNet}
+Object.keys(CHIPDEF).forEach(function (k) { PINDEF[k] = [[-40, 0], [40, 0]]; PINNAMES[k] = ['in', 'out']; });
 function buildNetlist(circuit, vcc) {
   var parent = {};
   function find(a) { while (parent[a] !== a) { parent[a] = parent[parent[a]]; a = parent[a]; } return a; }
@@ -209,6 +252,9 @@ function buildNetlist(circuit, vcc) {
       case 'switch':
         els.push({ t: 'R', a: N(p, 0), b: N(p, 1), g: pr.on ? 100 : 1e-10 }); break;
       case 'gate': els.push({ t: 'DSP', kind: 'gate', a: N(p, 0), o: N(p, 1), thr: Math.pow(10, gateThrDb(pr.thr == null ? 6 : pr.thr) / 20), rel: gateRelMs(pr.decay == null ? 4 : pr.decay) / 1000, mix: 1 }); break;
+      default:
+        if (CHIPDEF[p.type]) els.push(Object.assign({ t: 'DSP', a: N(p, 0), o: N(p, 1) }, CHIPDEF[p.type].build(pr)));
+        break;
       case 'predelay': els.push({ t: 'DSP', kind: 'pre', a: N(p, 0), o: N(p, 1), ms: preMs(pr.time == null ? 4 : pr.time), mix: 1 }); break;
       case 'delay': {
         var dms = delayMs(pr.time == null ? 5 : pr.time);
@@ -240,4 +286,4 @@ function buildNetlist(circuit, vcc) {
   return { job: { nNets: nNets, fixed: fixed, vcc: vcc, elements: els }, pinNet: pinNet, errors: errors, warnings: warnings, inNet: inNet, outNet: outNet, nNets: nNets };
 }
 
-if (typeof module !== 'undefined') module.exports = { buildNetlist: buildNetlist, MODELS: MODELS, parseValue: parseValue, fmtValue: fmtValue, PINDEF: PINDEF, pinPositions: pinPositions };
+if (typeof module !== 'undefined') module.exports = { CHIPDEF: CHIPDEF, ctlProps: ctlProps, buildNetlist: buildNetlist, MODELS: MODELS, parseValue: parseValue, fmtValue: fmtValue, PINDEF: PINDEF, pinPositions: pinPositions };

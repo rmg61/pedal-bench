@@ -369,7 +369,28 @@ var BLOCKS = {
     wires: [['SW.1', 'D2.1'], ['D1.1', 'D2.0']],
     ports: { in: 'R1.0', out: 'R1.1' }, switches: [['SW', 'Clip']], diodes: ['D1', 'D2'] }
 };
-var BLOCK_CATS = ['I/O', 'Gain & clipping', 'Tone shaping', 'Filters & wah', 'Modulation', 'Delay & digital', 'Utility'];
+function CTLP() { return typeof ctlProps === 'function' ? ctlProps() : require('./netlist.js').ctlProps(); }
+// blocks for the registry chips: input coupling + bias, then the chip
+(function () {
+  var CD = typeof CHIPDEF !== 'undefined' ? CHIPDEF : require('./netlist.js').CHIPDEF;
+  var META = {
+    chorus: { name: 'Chorus', cat: 'Modulation', desc: 'Chorus in the style of a Boss CE-2: a slightly delayed copy of your signal, swept gently in and out of tune and mixed back in — shimmer and width.' },
+    ringmod: { name: 'Ring modulator', cat: 'Modulation', desc: 'Ring modulator: multiplies your guitar by a sine-wave carrier. Notes turn into clangorous, bell-like or robotic tones that don’t follow the key. Low Frequency settings give a choppy tremolo.' },
+    comp: { name: 'Compressor', cat: 'Dynamics', desc: 'Compressor in the style of an MXR Dyna Comp / Ross: evens out your picking and makes notes sustain. Sustain = how hard it squeezes, Attack = how fast it clamps down (slower lets the pick attack through), Level = output.' },
+    geq: { name: '7-band EQ', cat: 'Tone shaping', desc: 'Graphic equaliser in the style of a Boss GE-7: seven sliders (100 Hz to 6.4 kHz), ±15 dB each, and a Level slider. 5 is flat.', maxKnobs: 8, w: 380 },
+    pitch: { name: 'Pitch shifter (Whammy style)', cat: 'Delay & digital', desc: 'Whammy-style pitch shifter. Interval sets the shift at full treadle (±whole step, 4th, 5th, octave, 2 octaves); Position is the treadle — sweep it while you play for dive bombs and octave jumps; Mix blends in the dry signal for harmonies. Like the original, it tracks single notes most cleanly; chords get a warbly edge.' },
+    tape: { name: 'Tape echo (Space Echo style)', cat: 'Delay & digital', desc: 'Tape echo in the style of a Roland Space Echo: three playback heads, darker and grittier repeats, and a little wow and flutter. Mode picks which heads play; Intensity is the feedback — above about 8 it starts to self-oscillate.', maxKnobs: 4 }
+  };
+  Object.keys(META).forEach(function (k) {
+    var C = CD[k], M = META[k], pr = { name: M.name };
+    C.knobs.forEach(function (kn) { pr[kn[0]] = kn[2]; });
+    BLOCKS[k] = { name: M.name, cat: M.cat, desc: M.desc, maxKnobs: M.maxKnobs, w: M.w,
+      parts: [['cap', 'Cin', 40, 100, 0, 0, { value: '100n' }], ['resistor', 'R1', 80, 140, 1, 0, { value: '1M' }], ['gnd', 'G1', 80, 200, 0, 0, {}], [k, 'X', 120, 100, 0, 0, pr]],
+      wires: [], ports: { in: 'Cin.0', out: 'X.1' }, knobs: C.knobs.map(function (kn) { return ['X', kn[1], kn[0]]; }) };
+  });
+  BLOCKS.gate.cat = 'Dynamics';
+})();
+var BLOCK_CATS = ['I/O', 'Gain & clipping', 'Dynamics', 'Tone shaping', 'Filters & wah', 'Modulation', 'Delay & digital', 'Utility'];
 var DIODE_CHOICES = [['1N4148', 'Silicon'], ['1N34A', 'Germanium'], ['LED red', 'LED'], ['1N5817', 'Schottky']];
 
 (function () { // precompute template bounding boxes
@@ -384,7 +405,7 @@ var DIODE_CHOICES = [['1N4148', 'Silicon'], ['1N34A', 'Germanium'], ['LED red', 
 })();
 
 function blkNextRef(circuit, type) {
-  var pre = { resistor: 'R', cap: 'C', ecap: 'C', pot: 'VR', inductor: 'L', diode: 'D', led: 'D', npn: 'Q', pnp: 'Q', jfet: 'Q', opamp: 'U', injack: 'J', outjack: 'J', gnd: 'G', vcc: 'V', switch: 'SW', delay: 'DL', gate: 'NG', predelay: 'PD', crusher: 'IC', revreverb: 'IC', lfo: 'LFO', envf: 'ENV', vcr: 'OTA' }[type], mx = 0;
+  var pre = { resistor: 'R', cap: 'C', ecap: 'C', pot: 'VR', inductor: 'L', diode: 'D', led: 'D', npn: 'Q', pnp: 'Q', jfet: 'Q', opamp: 'U', injack: 'J', outjack: 'J', gnd: 'G', vcc: 'V', switch: 'SW', delay: 'DL', gate: 'NG', predelay: 'PD', chorus: 'CH', ringmod: 'RM', comp: 'CP', geq: 'EQ', pitch: 'PS', tape: 'TE', crusher: 'IC', revreverb: 'IC', lfo: 'LFO', envf: 'ENV', vcr: 'OTA' }[type], mx = 0;
   circuit.parts.forEach(function (p) { if (p.ref && p.ref.indexOf(pre) === 0) { var n = parseInt(p.ref.slice(pre.length), 10); if (n > mx) mx = n; } });
   return pre + (mx + 1);
 }
@@ -398,7 +419,7 @@ function blkInstantiate(circuit, type, bx, by, newId, bid) {
   T.parts.forEach(function (p) {
     var id = 'p' + newId();
     var props = JSON.parse(JSON.stringify(p[6]));
-    var def = {}; ['pos', 'on', 'time', 'repeats', 'mix', 'bits', 'rate', 'decay', 'sens', 'thr'].forEach(function (k) { if (props[k] != null) def[k] = props[k]; });
+    var def = {}; CTLP().forEach(function (k) { if (props[k] != null) def[k] = props[k]; });
     circuit.parts.push({ id: id, type: p[0], ref: blkNextRef(circuit, p[0]), x: p[2] + ox, y: p[3] + oy, rot: p[4], flip: !!p[5], props: props, blk: bid, def: def });
     map[p[1]] = id;
   });
@@ -421,7 +442,7 @@ function blkSig(circuit, blk) {
   Object.keys(blk.map || {}).sort().forEach(function (r) {
     var p = byId[blk.map[r]];
     if (!p || p.blk !== blk.id) { out.push(r + ':gone'); return; }
-    var pr = {}; Object.keys(p.props || {}).forEach(function (k) { if (['pos', 'name', 'on', 'time', 'repeats', 'mix', 'bits', 'rate', 'decay', 'sens', 'thr'].indexOf(k) < 0) pr[k] = p.props[k]; });
+    var pr = {}; Object.keys(p.props || {}).forEach(function (k) { if (['name'].concat(CTLP()).indexOf(k) < 0) pr[k] = p.props[k]; });
     out.push(r + ':' + p.type + JSON.stringify(pr));
   });
   circuit.parts.forEach(function (p) { if (p.blk === blk.id && !inv[p.id]) out.push('extra:' + p.type); });

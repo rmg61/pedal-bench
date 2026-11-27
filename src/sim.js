@@ -17,8 +17,28 @@ function softplus(z, k) { var u = z / k; return u > 30 ? z : k * Math.log1p(Math
 function sigm(z, k) { var u = z / k; if (u > 30) return 1; if (u < -30) return 0; return 1 / (1 + Math.exp(-u)); }
 
 // ---- behavioural chips (delay, bit crusher, reverse reverb) ----
+function rdFrac(buf, N, pos) { // read a ring buffer at a fractional position (linear interpolation)
+  pos = ((pos % N) + N) % N; var i = Math.floor(pos), f = pos - i; return buf[i] * (1 - f) + buf[(i + 1) % N] * f;
+}
+function eqCoefs(e) { // 7 one-octave peaking filters (RBJ cookbook), Q about 1.4
+  var fr = [100, 200, 400, 800, 1600, 3200, 6400], g = String(e.gains).split(',').map(Number), Q = 1.4;
+  e.bq = fr.map(function (f, i) {
+    var A = Math.pow(10, g[i] / 40), w = 2 * Math.PI * Math.min(f, e.fs * 0.45) / e.fs, al = Math.sin(w) / (2 * Q), c = Math.cos(w), a0 = 1 + al / A;
+    return { b0: (1 + al * A) / a0, b1: -2 * c / a0, b2: (1 - al * A) / a0, a1: -2 * c / a0, a2: (1 - al / A) / a0, x1: 0, x2: 0, y1: 0, y2: 0 };
+  });
+  e._g = e.gains;
+}
+var TAPE_HEADS = [null, [1], [2], [3], [1, 2], [2, 3], [1, 3], [1, 2, 3]];
 function dspInit(e, fs) {
-  e.go = 1 / 100; e.wet = 0; e.dryG = 1;
+  var dg = e.dryG;
+  e.go = 1 / 100; e.wet = 0; e.dryG = 1; e.fs = fs;
+  if (e.kind === 'chorus') { e.dryG = dg; e.N = Math.ceil(0.03 * fs) + 4; e.hb = new Float64Array(e.N); e.w = 0; e.ph = 0; e.l1 = 0; e.l2 = 0; e.al = 1 - Math.exp(-2 * Math.PI * 7000 / fs); }
+  if (e.kind === 'ring') { e.dryG = dg; e.ph = 0; e.xp = 0; }
+  if (e.kind === 'comp') { e.dryG = 0; e.env = 0; e.g = 1; e.xp = 0; }
+  if (e.kind === 'geq') { e.dryG = 0; e.yp = 0; eqCoefs(e); }
+  if (e.kind === 'pitch') { e.dryG = dg; e.W = Math.round(0.045 * fs); e.N = 2 * e.W + 8; e.hb = new Float64Array(e.N); e.w = 0; e.d = e.W - 1; }
+  if (e.kind === 'tape') { e.dryG = 1; e.N = Math.ceil(1.4 * fs) + 8; e.tb = new Float64Array(e.N); e.w = 0; e.wph = 0; e.fph = 0; e.l1 = 0; e.l2 = 0; e.hp = 0; e.hpx = 0; e.s = 0;
+    e.a1 = 1 - Math.exp(-2 * Math.PI * 3200 / fs); e.ah = Math.exp(-2 * Math.PI * 90 / fs); }
   if (e.kind === 'pre') { e.D = Math.max(1, Math.round((e.ms || 0) / 1000 * fs)); e.buf = new Float64Array(e.D); e.idx = 0; }
   if (e.kind === 'gate') {
     // noise gate: peak detector -> open/close with hysteresis and hold -> smooth gain (fast attack, Decay release)
@@ -39,6 +59,27 @@ function dspInit(e, fs) {
   }
 }
 function dspPre(e) {
+  if (e.kind === 'chorus') {
+    var tri = e.ph < 0.5 ? e.ph * 2 : 2 - e.ph * 2, dly = Math.max(2, (0.007 + e.depth * (2 * tri - 1)) * e.fs);
+    var y = rdFrac(e.hb, e.N, e.w - dly); e.l1 += e.al * (y - e.l1); e.l2 += e.al * (e.l1 - e.l2);   // BBD-like darkening
+    e.wet = 0.7 * e.mix * e.l2; return;
+  }
+  if (e.kind === 'ring') { e.wet = e.mix * e.xp * Math.sin(2 * Math.PI * e.ph); return; }
+  if (e.kind === 'comp') { e.wet = e.g * e.xp; return; }
+  if (e.kind === 'geq') { e.wet = e.lvl * e.yp; return; }
+  if (e.kind === 'pitch') {
+    var W = e.W, out = 0;
+    for (var hh = 0; hh < 2; hh++) { var dh = (e.d + hh * W / 2) % W, win = Math.sin(Math.PI * dh / W); out += win * win * rdFrac(e.hb, e.N, e.w - 2 - dh); }
+    e.wet = e.mix * out; return;
+  }
+  if (e.kind === 'tape') {
+    var base = e.tms / 1000 * e.fs, wf = 1 + 0.0025 * Math.sin(2 * Math.PI * e.wph) + 0.0008 * Math.sin(2 * Math.PI * e.fph), heads = TAPE_HEADS[e.mode] || [1], sum = 0;
+    for (var q = 0; q < heads.length; q++) sum += rdFrac(e.tb, e.N, e.w - base * heads[q] * wf);
+    sum /= Math.sqrt(heads.length);
+    e.l1 += e.a1 * (sum - e.l1); e.l2 += e.a1 * (e.l1 - e.l2);               // tape and playback head lose highs
+    var hpo = e.ah * (e.hp + e.l2 - e.hpx); e.hpx = e.l2; e.hp = hpo;       // and the deepest lows
+    e.s = hpo; e.wet = e.echo * hpo; return;
+  }
   if (e.kind === 'pre') { e.wet = e.buf[e.idx]; e.dryG = 0; }   // pure delay: only the delayed signal comes out
   if (e.kind === 'gate') { e.wet = e.g * e.xp; e.dryG = 0; }      // one sample behind the input: inaudible, keeps the solver linear
   if (e.kind === 'delay') { e.f += e.al * (e.buf[e.idx] - e.f); e.wet = e.mix * e.f; e.dryG = 1; }
@@ -68,6 +109,31 @@ function dspResize(e, fs, ms) {
   }
 }
 function dspPush(e, x) {
+  if (e.kind === 'chorus') { e.hb[e.w] = x; e.w = (e.w + 1) % e.N; e.ph = (e.ph + e.rate / e.fs) % 1; return; }
+  if (e.kind === 'ring') { e.xp = x; e.ph = (e.ph + e.freq / e.fs) % 1; return; }
+  if (e.kind === 'comp') {
+    var r = x < 0 ? -x : x, aA = 1 - Math.exp(-1 / (e.att * e.fs)), aR = 1 - Math.exp(-1 / (e.rel * e.fs));
+    e.env += (r > e.env ? aA : aR) * (r - e.env);
+    var gr = e.env > e.thr ? Math.pow(e.env / e.thr, 1 / e.ratio - 1) : 1, mk = Math.min(30, Math.pow(0.15 / e.thr, 1 - 1 / e.ratio));
+    e.g = gr * mk * e.lvl; e.xp = x; return;
+  }
+  if (e.kind === 'geq') {
+    if (e._g !== e.gains) eqCoefs(e);
+    var v = x;
+    for (var b = 0; b < 7; b++) { var c = e.bq[b], y = c.b0 * v + c.b1 * c.x1 + c.b2 * c.x2 - c.a1 * c.y1 - c.a2 * c.y2; c.x2 = c.x1; c.x1 = v; c.y2 = c.y1; c.y1 = y; v = y; }
+    e.yp = v; return;
+  }
+  if (e.kind === 'pitch') {
+    e.hb[e.w] = x; e.w = (e.w + 1) % e.N;
+    var ratio = Math.pow(2, e.semis / 12); e.d -= (ratio - 1);
+    if (e.d < 0) e.d += e.W; else if (e.d >= e.W) e.d -= e.W;
+    return;
+  }
+  if (e.kind === 'tape') {
+    var hd = TAPE_HEADS[e.mode] || [1], vin = x + e.fb / Math.sqrt(hd.length) * e.s;
+    e.tb[e.w] = 0.9 * Math.tanh(vin / 0.9); e.w = (e.w + 1) % e.N;          // tape saturation
+    e.wph = (e.wph + 0.55 / e.fs) % 1; e.fph = (e.fph + 6.5 / e.fs) % 1; return;
+  }
   if (e.kind === 'pre') { e.buf[e.idx] = x; if (++e.idx >= e.D) e.idx = 0; }
   if (e.kind === 'gate') {
     e.dcm += e.aDc * (x - e.dcm); var xa = x - e.dcm, r = xa < 0 ? -xa : xa;
@@ -554,7 +620,8 @@ function makeEngine(job) {
         case 'ENV': e.gain = s.gain; e.rel = s.rel; e.att = s.att; break;
         case 'VCR': e.rmin = s.rmin; e.rmax = s.rmax; break;
         case 'DSP':
-          e.mix = s.mix; if (s.fb != null) e.fb = s.fb; if (s.damp != null) e.damp = s.damp; if (s.bits != null) e.bits = s.bits; if (s.N != null) e.N = s.N; if (s.thr != null) e.thr = s.thr; if (s.rel != null) e.rel = s.rel;
+          for (var pk in s) if (pk !== 't' && pk !== 'a' && pk !== 'o' && pk !== 'kind' && pk !== 'ms' && pk !== 'N') e[pk] = s[pk];
+          if (s.kind === 'crush' && s.N != null) e.N = s.N;
           if ((s.kind === 'delay' || s.kind === 'revrev' || s.kind === 'pre') && s.ms !== e.ms) dspResize(e, fs, s.ms);
           break;
       }
