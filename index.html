@@ -325,7 +325,7 @@ details.more{margin-top:6px}details.more summary{cursor:pointer;color:var(--dim)
       <div class="row"><label id="levelLbl">Pick strength</label><input type="range" id="levelSl" min="0.05" max="1" step="0.01" value="0.2"><span class="val" id="levelTxt">0.20 V</span></div>
       <div class="play"><button id="playClean">▶ Clean guitar</button><button class="primary" id="playFx">▶ Play pedal</button><button id="stopBtn" style="display:none" title="Stop">■</button></div>
       <div class="row" id="loopRow"><label class="chk" title="Keeps playing so you can turn knobs and hear the change straight away. Press Clean guitar / Play pedal to switch between them."><input type="checkbox" id="loopChk" checked> Loop &amp; tweak live</label></div>
-      <div class="row" style="margin-top:10px"><label>Volume</label><input type="range" id="volSl" min="0" max="1" step="0.01" value="0.6"></div>
+      <div class="row" style="margin-top:10px"><label>Volume</label><input type="range" id="volSl" min="0" max="1" step="0.01" value="0.85"></div>
       <div class="row" style="flex-wrap:wrap;gap:12px">
         <label class="chk" title="Filters the sound like a guitar speaker so distortion isn't harsh"><input type="checkbox" id="cabChk" checked> Speaker sound</label>
         <label class="chk" title="Plays pedal and clean guitar at the same loudness so you hear tone, not level"><input type="checkbox" id="matchChk"> Match loudness</label>
@@ -3534,15 +3534,17 @@ function playInner(which) {
   }
   startPlayback(which);
 }
-function prepBuffer(src) {
+// 1 V at the output jack = OUT_GAIN of full scale (clean guitar at 0.2 V peak plays at about half scale)
+var OUT_GAIN = 3.5;
+function prepBuffer(src, isFx) {
   var n = src.length, buf = actx.createBuffer(1, n, FS), ch = buf.getChannelData(0);
   // DC block
   var mean = 0, i; for (i = 0; i < Math.min(n, 4000); i++) mean += src[i]; mean /= Math.min(n, 4000);
   var x1 = 0, y1 = 0, R = 1 - 2 * Math.PI * 15 / FS, pk = 0;
   for (i = 0; i < n; i++) { var x = src[i] - mean; var y = x - x1 + R * y1; x1 = x; y1 = y; ch[i] = isFinite(y) ? y : 0; }
   var gain;
-  if ($('matchChk').checked) { var rr = rms(ch, 0) || 1e-6; gain = 0.09 / rr; }
-  else gain = 0.35; // 1 V into amp ≈ 0.35 full scale
+  gain = OUT_GAIN;
+  if (isFx && $('matchChk').checked) { var cl = makeInput(); gain = OUT_GAIN * (rms(cl, 0) || 1e-6) / (rms(ch, 0) || 1e-6); } // same loudness as the clean guitar
   for (i = 0; i < n; i++) { var v = ch[i] * gain, av = v < 0 ? -v : v; if (av > 0.7) v = (v < 0 ? -1 : 1) * (0.7 + 0.3 * Math.tanh((av - 0.7) / 0.3)); ch[i] = v; }
   return buf;
 }
@@ -3551,7 +3553,7 @@ function startPlayback(which) {
   if ($('loopChk').checked || input.mode === 'live') { rtStart(which); return; }
   if (curSrc) { try { curSrc.stop(); } catch (e) { } curSrc = null; }
   var src = which === 'fx' ? sim.result.out : makeInput();
-  var n = src.length, buf = prepBuffer(src);
+  var n = src.length, buf = prepBuffer(src, which === 'fx');
   var s = actx.createBufferSource(); s.buffer = buf;
   var chain = outChain(actx); s.connect(chain.input);
   s.start(); curSrc = s; rtButtons();
@@ -3616,8 +3618,8 @@ function resampleTo(x, from, to) {
   for (var i = 0; i < n; i++) { var p = i * k, j = Math.floor(p), f = p - j; y[i] = x[j] * (1 - f) + (x[j + 1 >= x.length ? 0 : j + 1] || 0) * f; }
   return y;
 }
-function rtCleanGain(sig) { return $('matchChk').checked ? 0.09 / (rms(sig, 0) || 1e-3) : 0.35; }
-function liveCleanGain() { return $('matchChk').checked ? 1.8 : 0.35; }
+function rtCleanGain(sig) { return OUT_GAIN; }
+function liveCleanGain() { return OUT_GAIN; }
 function rtStatus() {
   var t;
   if (RT.kind === 'stream') t = (RT.live ? 'Live guitar' : 'Looping') + ' · real time' + (RT.load ? ' · CPU ' + Math.round(RT.load * 100) + '%' : '') + (RT.bypass ? ' · BYPASSED (clean)' : '');
@@ -3692,7 +3694,7 @@ var pendingLoop = false;
 function rtSwapLoop() {
   if (!RT.on || RT.kind !== 'prerender' || !sim.result) return;
   var a = getAudio(); if (!a) return;
-  RT.fxBuf = prepBuffer(sim.result.out); RT.cleanBuf = prepBuffer(makeInput());
+  RT.fxBuf = prepBuffer(sim.result.out, true); RT.cleanBuf = prepBuffer(makeInput(), false);
   if (!RT.chain) RT.chain = outChain(a);
   var buf = RT.bypass ? RT.cleanBuf : RT.fxBuf;
   var s = a.createBufferSource(); s.buffer = buf; s.loop = true;

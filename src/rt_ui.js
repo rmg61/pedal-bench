@@ -45,8 +45,8 @@ function resampleTo(x, from, to) {
   for (var i = 0; i < n; i++) { var p = i * k, j = Math.floor(p), f = p - j; y[i] = x[j] * (1 - f) + (x[j + 1 >= x.length ? 0 : j + 1] || 0) * f; }
   return y;
 }
-function rtCleanGain(sig) { return $('matchChk').checked ? 0.09 / (rms(sig, 0) || 1e-3) : 0.35; }
-function liveCleanGain() { return $('matchChk').checked ? 1.8 : 0.35; }
+function rtCleanGain(sig) { return OUT_GAIN; }
+function liveCleanGain() { return OUT_GAIN; }
 function rtStatus() {
   var t;
   if (RT.kind === 'stream') t = (RT.live ? 'Live guitar' : 'Looping') + ' · real time' + (RT.load ? ' · CPU ' + Math.round(RT.load * 100) + '%' : '') + (RT.bypass ? ' · BYPASSED (clean)' : '');
@@ -121,7 +121,7 @@ var pendingLoop = false;
 function rtSwapLoop() {
   if (!RT.on || RT.kind !== 'prerender' || !sim.result) return;
   var a = getAudio(); if (!a) return;
-  RT.fxBuf = prepBuffer(sim.result.out); RT.cleanBuf = prepBuffer(makeInput());
+  RT.fxBuf = prepBuffer(sim.result.out, true); RT.cleanBuf = prepBuffer(makeInput(), false);
   if (!RT.chain) RT.chain = outChain(a);
   var buf = RT.bypass ? RT.cleanBuf : RT.fxBuf;
   var s = a.createBufferSource(); s.buffer = buf; s.loop = true;

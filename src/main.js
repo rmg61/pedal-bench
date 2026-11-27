@@ -1029,15 +1029,17 @@ function playInner(which) {
   }
   startPlayback(which);
 }
-function prepBuffer(src) {
+// 1 V at the output jack = OUT_GAIN of full scale (clean guitar at 0.2 V peak plays at about half scale)
+var OUT_GAIN = 3.5;
+function prepBuffer(src, isFx) {
   var n = src.length, buf = actx.createBuffer(1, n, FS), ch = buf.getChannelData(0);
   // DC block
   var mean = 0, i; for (i = 0; i < Math.min(n, 4000); i++) mean += src[i]; mean /= Math.min(n, 4000);
   var x1 = 0, y1 = 0, R = 1 - 2 * Math.PI * 15 / FS, pk = 0;
   for (i = 0; i < n; i++) { var x = src[i] - mean; var y = x - x1 + R * y1; x1 = x; y1 = y; ch[i] = isFinite(y) ? y : 0; }
   var gain;
-  if ($('matchChk').checked) { var rr = rms(ch, 0) || 1e-6; gain = 0.09 / rr; }
-  else gain = 0.35; // 1 V into amp ≈ 0.35 full scale
+  gain = OUT_GAIN;
+  if (isFx && $('matchChk').checked) { var cl = makeInput(); gain = OUT_GAIN * (rms(cl, 0) || 1e-6) / (rms(ch, 0) || 1e-6); } // same loudness as the clean guitar
   for (i = 0; i < n; i++) { var v = ch[i] * gain, av = v < 0 ? -v : v; if (av > 0.7) v = (v < 0 ? -1 : 1) * (0.7 + 0.3 * Math.tanh((av - 0.7) / 0.3)); ch[i] = v; }
   return buf;
 }
@@ -1046,7 +1048,7 @@ function startPlayback(which) {
   if ($('loopChk').checked || input.mode === 'live') { rtStart(which); return; }
   if (curSrc) { try { curSrc.stop(); } catch (e) { } curSrc = null; }
   var src = which === 'fx' ? sim.result.out : makeInput();
-  var n = src.length, buf = prepBuffer(src);
+  var n = src.length, buf = prepBuffer(src, which === 'fx');
   var s = actx.createBufferSource(); s.buffer = buf;
   var chain = outChain(actx); s.connect(chain.input);
   s.start(); curSrc = s; rtButtons();
