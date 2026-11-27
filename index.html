@@ -3006,13 +3006,48 @@ var rsT; window.addEventListener('resize', function () { drawScope(); clearTimeo
 
 // ---------- audio ----------
 var actx = null, curSrc = null, pendingPlay = null, playMark = null, playRAF = 0;
-function play(which) {
-  if (which === 'fx' && !sim.result) {
-    if (sim.nl && sim.nl.errors.length) { flashMsg(); return; }
-    pendingPlay = 'fx'; scheduleSim(0); return;
+function getAudio() {
+  if (!actx) {
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) { audioProblem('This browser can’t play sound (no Web Audio support). Try Chrome, Edge, Firefox or Safari.'); return null; }
+    try { actx = new AC(); } catch (e) { audioProblem('This browser refused to start audio: ' + (e && e.message || e)); return null; }
   }
-  try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return; }
-  if (actx.state === 'suspended') actx.resume();
+  if (actx.state !== 'running') { try { var pr = actx.resume(); if (pr && pr.catch) pr.catch(function () { }); } catch (e) { } }
+  return actx;
+}
+// Browsers (Safari/iOS especially) only allow sound once it's been started inside a tap or key press
+var audioUnlocked = false;
+function unlockAudio() {
+  if (audioUnlocked) return;
+  var a = getAudio(); if (!a) return;
+  try { var b = a.createBuffer(1, 1, 22050), s = a.createBufferSource(); s.buffer = b; s.connect(a.destination); s.start(0); audioUnlocked = true; } catch (e) { }
+}
+['pointerdown', 'touchend', 'keydown'].forEach(function (t) { window.addEventListener(t, unlockAudio, true); });
+function audioProblem(msg) {
+  setStatus(msg);
+  var el = $('msgs'); if (el) { var d = document.createElement('div'); d.className = 'msg err'; d.textContent = msg; el.insertBefore(d, el.firstChild); }
+}
+function play(which) {
+  try { playInner(which); }
+  catch (e) { audioProblem('Couldn’t play: ' + (e && e.message || e)); }
+}
+function playInner(which) {
+  var a = getAudio(); if (!a) return;
+  if (which === 'fx' && !sim.result) {
+    if (sim.nl && sim.nl.errors.length) { flashMsg(); audioProblem('The circuit has a problem (see Circuit check), so there’s nothing to play yet.'); return; }
+    pendingPlay = 'fx'; setStatus('Solving, will play when ready…'); scheduleSim(0); return;
+  }
+  if (a.state !== 'running') {
+    var p = null; try { p = a.resume(); } catch (e) { }
+    if (p && p.then) {
+      p.then(function () { startPlayback(which); }, function () { audioProblem('Your browser is blocking sound for this page. Click Play again, and check the tab isn’t muted.'); });
+      setTimeout(function () { if (a.state !== 'running') audioProblem('Sound is blocked: the browser hasn’t allowed audio yet. Click Play again; on an iPhone also check the silent switch.'); }, 1200);
+      return;
+    }
+  }
+  startPlayback(which);
+}
+function startPlayback(which) {
   if (curSrc) { try { curSrc.stop(); } catch (e) { } curSrc = null; }
   var src = which === 'fx' ? sim.result.out : makeInput();
   var n = src.length, buf = actx.createBuffer(1, n, FS), ch = buf.getChannelData(0);
@@ -3035,6 +3070,7 @@ function play(which) {
   }
   var gn = actx.createGain(); gn.gain.value = +$('volSl').value; node.connect(gn); gn.connect(actx.destination);
   s.start(); curSrc = s;
+  setStatus(which === 'fx' ? 'Playing pedal…' : 'Playing clean guitar…');
   var t0 = actx.currentTime;
   cancelAnimationFrame(playRAF);
   (function tick() {
