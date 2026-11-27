@@ -62,6 +62,18 @@ function syncBlocks() {
       while (guard++ < 40 && circuit.blocks.some(function (o) { if (o === lb) return false; var so = blkSize(o); return lb.x < o.x + so[0] + 10 && lb.x + BW + 10 > o.x && lb.y < o.y + so[1] + 10 && lb.y + 70 + 10 > o.y; })) lb.y += 30;
     }
   }
+  // a wire drawn in the schematic from one block's output to another block's input is a block link
+  circuit.wires.forEach(function (w) {
+    if (w.link || w.blk) return;
+    [[w.a, w.b], [w.b, w.a]].some(function (ends) {
+      var fa = blkOfPin(ends[0]), tb = blkOfPin(ends[1]);
+      if (!fa || !tb || fa === tb || fa.type === 'loose' || tb.type === 'loose' || !fa.ports || fa.ports.out !== ends[0]) return false;
+      var port = Object.keys(tb.ports || {}).filter(function (k) { return k !== 'out' && tb.ports[k] === ends[1]; })[0];
+      if (!port || circuit.wires.some(function (o) { return o.link && o.lt === tb.id && o.lp === port; })) return false;
+      w.a = ends[0]; w.b = ends[1]; w.link = true; w.lf = fa.id; w.lt = tb.id; w.lp = port;
+      return true;
+    });
+  });
   // wires drawn in the schematic between two pins of the same block belong to it
   circuit.wires.forEach(function (w) {
     if (w.link || w.blk) return;
@@ -359,7 +371,7 @@ function blkMove(ev) {
   } else if (bdrag.kind === 'pan') {
     view.tx = bdrag.tx + ev.clientX - bdrag.sx; view.ty = bdrag.ty + ev.clientY - bdrag.sy;
     if (Math.hypot(ev.clientX - bdrag.sx, ev.clientY - bdrag.sy) > 3) bdrag.moved = true;
-    $('world').setAttribute('transform', 'translate(' + view.tx + ' ' + view.ty + ') scale(' + view.s + ')');
+    $('world').setAttribute('transform', 'translate(' + view.tx + ' ' + view.ty + ') scale(' + view.s + ')'); placeSelBar();
   }
 }
 function blkUp(ev) {

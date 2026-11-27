@@ -168,14 +168,65 @@ function deleteSel() {
   if (sel.kind === 'block') { var bk = blockById(sel.id); if (bk) deleteBlock(bk); }
   else if (sel.kind === 'part') {
     var id = sel.id;
+    var gone = partById(id), moved = repairPorts(id);
+    // links before the delete, for the "reconnect" hint if the whole block empties
+    var bk0 = gone && gone.blk ? blockById(gone.blk) : null;
+    var ups = bk0 ? circuit.wires.filter(function (w) { return w.link && w.lt === bk0.id; }).map(function (w) { return blockById(w.lf); }) : [];
+    var downs = bk0 ? circuit.wires.filter(function (w) { return w.link && w.lf === bk0.id; }).map(function (w) { return blockById(w.lt); }) : [];
     circuit.parts = circuit.parts.filter(function (p) { return p.id !== id; });
     circuit.wires = circuit.wires.filter(function (w) { return w.a.split(':')[0] !== id && w.b.split(':')[0] !== id; });
+    // a block left with only ground/supply symbols has nothing in it any more: remove it
+    if (bk0 && bk0.type !== 'loose' && !blkParts(bk0).some(function (p) { return p.type !== 'gnd' && p.type !== 'vcc'; })) {
+      deleteBlock(bk0);
+      moved = [blkDef(bk0).name + ' block removed (nothing left in it).' + (ups.length && downs.length ? ' Connect ' + ups.map(function (b) { return blkDef(b).name; }).join(', ') + ' to ' + downs.map(function (b) { return blkDef(b).name; }).join(', ') + ' to close the gap.' : '')];
+    }
     if (probe && probe.split(':')[0] === id) probe = null;
   } else {
     var wid = sel.id;
     circuit.wires = circuit.wires.filter(function (w) { return w.id !== wid; });
   }
   sel = null; changed();
+  if (moved && moved.length) toast(moved.join('<br>'));
+}
+// A block's input/output sits on one of its parts. If that part is deleted in the schematic, move the
+// port to the part it was connected to inside the block, and keep the block-to-block connection attached.
+function toast(html) {
+  var t = $('toast'); t.innerHTML = html; t.classList.add('show');
+  clearTimeout(toast.t); toast.t = setTimeout(function () { t.classList.remove('show'); }, 6000);
+}
+function repairPorts(pid) {
+  var notes = [], nl = null;
+  (circuit.blocks || []).forEach(function (b) {
+    Object.keys(b.ports || {}).forEach(function (port) {
+      var key = b.ports[port]; if (!key || key.split(':')[0] !== pid) return;
+      if (!nl) nl = buildNetlist(circuit, supply);
+      var fixedNets = {}; nl.job.fixed.forEach(function (f) { fixedNets[f.net] = 1; });
+      var p = partById(pid), npins = PINDEF[p.type].length, cand = null;
+      // nets of the deleted part's other pins (the inside of the block), nearest first
+      for (var k = 0; k < npins && !cand; k++) {
+        var pk = pid + ':' + k; if (pk === key) continue;
+        var net = nl.pinNet[pk]; if (net == null || net === 0 || fixedNets[net]) continue;   // never ground or a supply
+        circuit.parts.forEach(function (q) {
+          if (cand || q.id === pid || q.blk !== b.id || q.type === 'gnd' || q.type === 'vcc') return;
+          for (var j = 0; j < PINDEF[q.type].length; j++) if (nl.pinNet[q.id + ':' + j] === net) { cand = q.id + ':' + j; return; }
+        });
+      }
+      var bn = blkDef(b).name;
+      if (cand) {
+        b.ports[port] = cand;
+        circuit.wires.forEach(function (w) {
+          if (!w.link) return;
+          if (w.lt === b.id && w.lp === port) w.b = cand;
+          if (w.lf === b.id && port === 'out') w.a = cand;
+        });
+        notes.push(bn + '’s ' + (port === 'out' ? 'output' : 'input') + ' moved to ' + pinLabel(cand));
+      } else {
+        delete b.ports[port];
+        notes.push(bn + ' has no ' + (port === 'out' ? 'output' : 'input') + ' now; wire one in the schematic');
+      }
+    });
+  });
+  return notes;
 }
 function rotateSel() { var p = sel && sel.kind === 'part' && partById(sel.id); if (!p) return; pushUndo(); p.rot = ((p.rot || 0) + 1) % 4; changed(); }
 function flipSel() { var p = sel && sel.kind === 'part' && partById(sel.id); if (!p) return; pushUndo(); p.flip = !p.flip; changed(); }
@@ -217,7 +268,7 @@ function render() {
   if (mode === 'blocks') {
     ['wiresG', 'partsG', 'dotsG', 'pinsG', 'labelsG'].forEach(function (id) { $(id).innerHTML = ''; });
     renderBlocks();
-    $('world').setAttribute('transform', 'translate(' + view.tx + ' ' + view.ty + ') scale(' + view.s + ')');
+    $('world').setAttribute('transform', 'translate(' + view.tx + ' ' + view.ty + ') scale(' + view.s + ')'); placeSelBar();
     return;
   }
   $('blocksG').innerHTML = '';
@@ -271,7 +322,7 @@ function render() {
     });
   }
   $('labelsG').innerHTML = ls;
-  $('world').setAttribute('transform', 'translate(' + view.tx + ' ' + view.ty + ') scale(' + view.s + ')');
+  $('world').setAttribute('transform', 'translate(' + view.tx + ' ' + view.ty + ') scale(' + view.s + ')'); placeSelBar();
 }
 function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
 function partLabels(p) {
@@ -432,12 +483,14 @@ svg.addEventListener('pointermove', function (ev) {
       if (!drag.moved) { undoStack.push(drag.undo); redoStack.length = 0; updateUndoBtns(); drag.moved = true; }
       p.x = nx; p.y = ny; render();
     }
+    var overBin = ev.clientY > $('bin').getBoundingClientRect().top && $('bin').offsetParent !== null;
+    $('bin').classList.toggle('trash', overBin && drag.moved); drag.overBin = overBin;
     return;
   }
   if (drag && drag.kind === 'pan') {
     view.tx = drag.tx + ev.clientX - drag.sx; view.ty = drag.ty + ev.clientY - drag.sy;
     if (Math.hypot(ev.clientX - drag.sx, ev.clientY - drag.sy) > 3) drag.moved = true;
-    $('world').setAttribute('transform', 'translate(' + view.tx + ' ' + view.ty + ') scale(' + view.s + ')');
+    $('world').setAttribute('transform', 'translate(' + view.tx + ' ' + view.ty + ') scale(' + view.s + ')'); placeSelBar();
     return;
   }
   hoverTip(ev);
@@ -450,6 +503,8 @@ svg.addEventListener('pointerup', function (ev) {
     finishWire(pinNear(w[0], w[1], wiring.from)); setHint(); return;
   }
   if (drag) {
+    $('bin').classList.remove('trash');
+    if (drag.kind === 'part' && drag.moved && drag.overBin) { undo(); sel = { kind: 'part', id: drag.id }; drag = null; deleteSel(); return; }
     if (drag.kind === 'part' && drag.moved) changed();
     if (drag.kind === 'pan') { svg.classList.remove('panning'); if (!drag.moved) { sel = null; render(); renderSide(); } }
     drag = null;
@@ -1079,6 +1134,29 @@ function flashMsg() { var c = $('msgs').parentNode; c.style.borderColor = 'var(-
 $('playFx').addEventListener('click', function () { play('fx'); });
 $('playClean').addEventListener('click', function () { play('clean'); });
 
+// ---------- schematic: action bar on the selected part or wire (works with touch) ----------
+function placeSelBar() {
+  var bar = $('selBar');
+  var it = mode !== 'blocks' && sel && (sel.kind === 'part' ? partById(sel.id) : sel.kind === 'wire' ? circuit.wires.filter(function (w) { return w.id === sel.id; })[0] : null);
+  if (!it) { bar.style.display = 'none'; return; }
+  var wx, wy;
+  if (sel.kind === 'part') { var bb = BBOX[it.type] || [-20, -20, 40, 40]; wx = it.x; wy = it.y - Math.max(Math.abs(bb[1]), 20) - 16; }
+  else { var pa = pinPos(it.a), pb = pinPos(it.b); if (!pa || !pb) { bar.style.display = 'none'; return; } wx = (pa[0] + pb[0]) / 2; wy = Math.min(pa[1], pb[1]) - 16; }
+  bar.innerHTML = sel.kind === 'part'
+    ? '<button data-sb="rot" title="Rotate (R)">⟳ Rotate</button><button data-sb="flip" title="Flip (F)">⇅ Flip</button><button data-sb="del" class="danger" title="Delete (Del)">✕ Delete</button>'
+    : '<button data-sb="probe" title="Show this wire on the scope">∿ Probe</button><button data-sb="del" class="danger" title="Delete (Del)">✕ Delete</button>';
+  bar.style.display = 'flex';
+  var r = $('boardWrap').getBoundingClientRect(), sx = wx * view.s + view.tx, sy = wy * view.s + view.ty;
+  sx = Math.max(bar.offsetWidth / 2 + 6, Math.min(r.width - bar.offsetWidth / 2 - 6, sx)); sy = Math.max(bar.offsetHeight + 6, Math.min(r.height - 6, sy));
+  bar.style.left = sx + 'px'; bar.style.top = sy + 'px';
+}
+$('selBar').addEventListener('pointerdown', function (ev) { ev.stopPropagation(); });
+$('selBar').addEventListener('click', function (ev) {
+  var b = ev.target.closest('button'); if (!b) return;
+  var a = b.dataset.sb;
+  if (a === 'del') deleteSel(); else if (a === 'rot') rotateSel(); else if (a === 'flip') flipSel();
+  else if (a === 'probe') { var w = circuit.wires.filter(function (x) { return x.id === sel.id; })[0]; if (w) { probe = w.a; render(); drawScope(); } }
+});
 /*RTUI*/
 // ---------- phone layout: tabs, menu, mini transport, pinch zoom ----------
 document.body.dataset.tab = 'board';
@@ -1122,7 +1200,7 @@ $('mStop').addEventListener('click', function () { $('stopBtn').click(); });
     var r = svg.getBoundingClientRect(), ns = Math.max(0.25, Math.min(4, pinch.s * d / Math.max(pinch.d, 1)));
     var wx = (pinch.cx - r.left - pinch.tx) / pinch.s, wy = (pinch.cy - r.top - pinch.ty) / pinch.s;
     view.s = ns; view.tx = cx - r.left - wx * ns; view.ty = cy - r.top - wy * ns;
-    $('world').setAttribute('transform', 'translate(' + view.tx + ' ' + view.ty + ') scale(' + view.s + ')');
+    $('world').setAttribute('transform', 'translate(' + view.tx + ' ' + view.ty + ') scale(' + view.s + ')'); placeSelBar();
   }, true);
   function up(ev) {
     if (!pts[ev.pointerId]) return;
