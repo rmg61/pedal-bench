@@ -345,6 +345,14 @@ function finishWithTarget(L, tgt) {
     var from = L.port === 'out' ? L : tgt, to = L.port === 'out' ? tgt : L;
     var fb = blockById(from.bid), tb = blockById(to.bid);
     if (fb && tb && fb.ports.out && tb.ports[to.port]) {
+      // dropping onto an input that's already connected: never silently throw the old connection away
+      var old = linkOnInput(tb.id, to.port);
+      if (old && !L.picked && old.lf !== fb.id) {
+        var PL = (BLOCKS[tb.type] && BLOCKS[tb.type].portLabels) || {}, pn = function (k) { return PL[k] || (k === 'in' ? 'In' : k); };
+        var free = blkPorts(tb).filter(function (k) { return k !== 'out' && !linkOnInput(tb.id, k); })[0];
+        if (free) { toast('“' + esc(pn(to.port)) + '” already had a connection, so this one went to “' + esc(pn(free)) + '”.'); to = { bid: to.bid, port: free }; }
+        else toast('Replaced the connection from ' + esc(blkDef(blockById(old.lf)).name) + ' into ' + esc(blkDef(tb).name) + '. Undo brings it back.');
+      }
       if (!L.picked) pushUndo();
       var lw = blkLink(circuit, fb, tb, to.port, newIdFn);
       if (lw) sel = { kind: 'link', id: lw.id };

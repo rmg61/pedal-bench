@@ -528,11 +528,28 @@ svg.addEventListener('pointerup', function (ev) {
     drag = null;
   }
 });
+// double-click detection that survives the re-render between clicks: second click on the same part edits its value
+var lastPartClick = { id: null, t: 0 }, pendingEdit = null;
+svg.addEventListener('pointerdown', function (ev) {
+  if (mode === 'blocks') return;
+  var t = ev.target, id = t.dataset && t.dataset.part, now = Date.now();
+  if (id && lastPartClick.id === id && now - lastPartClick.t < 400) { pendingEdit = id; lastPartClick.id = null; }
+  else { lastPartClick.id = id || null; lastPartClick.t = now; pendingEdit = null; }
+}, true);
+window.addEventListener('pointerup', function () {
+  var id = pendingEdit; pendingEdit = null; if (!id || (drag && drag.moved)) return;
+  var p = partById(id); if (!p || p.type === 'switch') return;
+  setTimeout(function () { sel = { kind: 'part', id: id }; render(); var f = $('selBar').querySelector('[data-sbf=value]') || $('selBar').querySelector('[data-sbf]'); if (f) { f.focus(); if (f.select) f.select(); } }, 0);
+});
 svg.addEventListener('dblclick', function (ev) {
   if (mode === 'blocks') { blkDbl(ev); return; }
   var t = ev.target;
   if (t.dataset.wire) { var wr = wireById(t.dataset.wire); pushUndo(); wr.v = !wr.v; changed(); }
-  else if (t.dataset.part) { var p = partById(t.dataset.part); if (p.type === 'switch') { pushUndo(); p.props.on = !p.props.on; changed(); } }
+  else if (t.dataset.part) {
+    var p = partById(t.dataset.part);
+    if (p.type === 'switch') { pushUndo(); p.props.on = !p.props.on; changed(); }
+    else { sel = { kind: 'part', id: p.id }; render(); var f = $('selBar').querySelector('[data-sbf=value]') || $('selBar').querySelector('[data-sbf]'); if (f) { f.focus(); if (f.select) f.select(); } }
+  }
 });
 svg.addEventListener('wheel', function (ev) { ev.preventDefault(); zoomAt(ev.deltaY < 0 ? 1.12 : 1 / 1.12, ev.clientX, ev.clientY); }, { passive: false });
 svg.addEventListener('pointerleave', function () { hideTip(); });
@@ -1281,14 +1298,49 @@ function placeSelBar() {
   var wx, wy;
   if (sel.kind === 'part') { var bb = BBOX[it.type] || [-20, -20, 40, 40]; wx = it.x; wy = it.y - Math.max(Math.abs(bb[1]), 20) - 16; }
   else { var pa = pinPos(it.a), pb = pinPos(it.b); if (!pa || !pb) { bar.style.display = 'none'; return; } wx = (pa[0] + pb[0]) / 2; wy = Math.min(pa[1], pb[1]) - 16; }
-  bar.innerHTML = sel.kind === 'part'
-    ? '<button data-sb="rot" title="Rotate (R)">⟳ Rotate</button><button data-sb="flip" title="Flip (F)">⇅ Flip</button><button data-sb="del" class="danger" title="Delete (Del)">✕ Delete</button>'
-    : '<button data-sb="probe" title="Show this wire on the scope">∿ Probe</button><button data-sb="del" class="danger" title="Delete (Del)">✕ Delete</button>';
+  var key = sel.kind + ':' + sel.id + ':' + JSON.stringify(it.props || {});
+  if (bar.contains(document.activeElement) && bar.dataset.key && bar.dataset.key.indexOf(sel.kind + ':' + sel.id + ':') === 0) { /* being edited: only move it */ }
+  else {
+    bar.dataset.key = key;
+    bar.innerHTML = sel.kind === 'part' ? partEditHtml(it) + '<button data-sb="rot" title="Rotate (R)">⟳</button><button data-sb="flip" title="Flip (F)">⇅</button><button data-sb="del" class="danger" title="Delete (Del)">✕ Delete</button>'
+      : '<button data-sb="probe" title="Show this wire on the scope">∿ Probe</button><button data-sb="del" class="danger" title="Delete (Del)">✕ Delete</button>';
+  }
   bar.style.display = 'flex';
   var r = $('boardWrap').getBoundingClientRect(), sx = wx * view.s + view.tx, sy = wy * view.s + view.ty;
   sx = Math.max(bar.offsetWidth / 2 + 6, Math.min(r.width - bar.offsetWidth / 2 - 6, sx)); sy = Math.max(bar.offsetHeight + 6, Math.min(r.height - 6, sy));
   bar.style.left = sx + 'px'; bar.style.top = sy + 'px';
 }
+// value / model / taper editing right on the board
+function partEditHtml(p) {
+  var pr = p.props || {}, h = '';
+  var family = { diode: 'diode', led: 'diode', npn: 'npn', pnp: 'pnp', jfet: 'jfet', opamp: 'opamp' }[p.type];
+  if (family) h += '<select class="sbm" data-sbf="model" title="Model">' + Object.keys(MODELS[family]).map(function (k) { return '<option' + (k === pr.model ? ' selected' : '') + '>' + esc(k) + '</option>'; }).join('') + '</select>';
+  if (UNIT[p.type]) h += '<input class="sbv" data-sbf="value" type="text" spellcheck="false" value="' + esc(pr.value) + '" title="Value: type e.g. 4.7k, 4k7, 100n, 22u and press Enter"><span class="sbu">' + esc(UNIT[p.type]) + '</span>';
+  if (p.type === 'pot') h += '<select class="sbm" data-sbf="taper" title="Taper"><option value="A"' + (pr.taper === 'A' ? ' selected' : '') + '>A log</option><option value="B"' + (pr.taper === 'B' ? ' selected' : '') + '>B lin</option><option value="C"' + (pr.taper === 'C' ? ' selected' : '') + '>C rev</option></select>';
+  return h ? '<span class="sbedit">' + h + '</span>' : '';
+}
+function applyBarField(el) {
+  var p = sel && sel.kind === 'part' && partById(sel.id); if (!p) return;
+  var f = el.dataset.sbf;
+  if (f === 'value') {
+    var v = parseValue(el.value);
+    if (!(v > 0)) { el.classList.add('bad'); setTimeout(function () { el.classList.remove('bad'); el.value = p.props.value; }, 700); return; }
+    if (el.value.trim() === String(p.props.value)) return;
+    pushUndo(); p.props.value = el.value.trim();
+    toast(esc(p.ref) + ' = ' + esc(fmtValue(v, UNIT[p.type])));
+  } else { if (p.props[f] === el.value) return; pushUndo(); p.props[f] = el.value; }
+  $('selBar').dataset.key = ''; changed();
+}
+$('selBar').addEventListener('change', function (ev) { if (ev.target.dataset.sbf) applyBarField(ev.target); });
+$('selBar').addEventListener('keydown', function (ev) {
+  ev.stopPropagation();   // Backspace/Delete/R/F while typing must not act on the board
+  if (ev.target.dataset.sbf !== 'value') return;
+  if (ev.key === 'Enter') { ev.preventDefault(); applyBarField(ev.target); ev.target.blur(); }
+  else if (ev.key === 'Escape') { var p = partById(sel.id); ev.target.value = p.props.value; ev.target.blur(); }
+});
+$('selBar').addEventListener('input', function (ev) { if (ev.target.dataset.sbf === 'value') ev.target.classList.toggle('bad', !(parseValue(ev.target.value) > 0)); });
+$('selBar').addEventListener('focusin', function (ev) { if (ev.target.dataset.sbf === 'value') { ev.target.select(); ev.target._fresh = true; } });
+$('selBar').addEventListener('mouseup', function (ev) { if (ev.target._fresh) { ev.preventDefault(); ev.target._fresh = false; } });
 $('selBar').addEventListener('pointerdown', function (ev) { ev.stopPropagation(); });
 $('selBar').addEventListener('click', function (ev) {
   var b = ev.target.closest('button'); if (!b) return;
