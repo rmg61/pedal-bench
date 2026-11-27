@@ -139,6 +139,14 @@ button.mini{padding:2px 9px;font-size:11px;letter-spacing:0;text-transform:none;
 .play button{flex:1;padding:8px 6px}
 .chk{display:flex;align-items:center;gap:6px;color:var(--dim);font-size:12px;cursor:pointer}
 .knob{margin:6px 0 10px}
+.kgrp{font-size:11px;font-weight:700;color:var(--dim);margin:10px 0 2px;padding-top:6px;border-top:1px solid var(--line)}
+.kgrp:first-child{border-top:0;padding-top:0;margin-top:2px}
+.krow{display:grid;grid-template-columns:74px minmax(0,1fr) 58px;align-items:center;gap:6px;min-height:26px}
+.krow .kl{font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.krow .kv{font-family:var(--mono);font-size:11.5px;color:var(--hl);text-align:right;white-space:nowrap}
+.krow input[type=range]{margin:0}
+#side{scrollbar-width:thin;scrollbar-color:#5a6170 transparent}
+#side::-webkit-scrollbar{width:9px}#side::-webkit-scrollbar-thumb{background:#4a5160;border-radius:5px}#side::-webkit-scrollbar-track{background:transparent}
 .knob .top{display:flex;justify-content:space-between;font-size:12px}
 .knob .top span:first-child{font-weight:600}
 .knob .top span:last-child{font-family:var(--mono);color:var(--hl)}
@@ -2668,28 +2676,34 @@ window.addEventListener('keydown', function (ev) {
 // ---------- side panel ----------
 function renderSide() { renderKnobs(); renderInspector(); renderMsgs(); }
 function renderKnobs() {
-  var pots = circuit.parts.filter(function (p) { return p.type === 'pot' || p.type === 'switch' || CHIP_KNOBS[p.type]; });
+  var parts = circuit.parts.filter(function (p) { return p.type === 'pot' || p.type === 'switch' || CHIP_KNOBS[p.type]; });
+  if (!parts.length) { $('knobs').innerHTML = '<div class="note">Add a block with knobs (or a potentiometer or switch) and its controls show up here.</div>'; return; }
+  // group controls by the block they belong to, in block order
+  var groups = [], byKey = {};
+  var order = (circuit.blocks || []).map(function (b) { return b.id; });
+  parts.forEach(function (p) {
+    var b = p.blk && blockById(p.blk), key = b ? b.id : '_', name = b ? blkDef(b).name : 'Schematic parts';
+    if (!byKey[key]) { byKey[key] = { key: key, name: name, items: [], idx: b ? order.indexOf(b.id) : 1e9 }; groups.push(byKey[key]); }
+    byKey[key].items.push(p);
+  });
+  groups.sort(function (a, b) { return a.idx - b.idx; });
   var h = '';
-  if (!pots.length) h = '<div class="note">Add a potentiometer or switch and its knob shows up here.</div>';
-  pots.forEach(function (p) {
-    var pr = p.props;
-    if (CHIP_KNOBS[p.type]) {
-      var bn = p.blk && blockById(p.blk) ? esc(blkDef(blockById(p.blk)).name) + ' · ' : '';
-      CHIP_KNOBS[p.type].forEach(function (k) {
-        var v = pr[k[0]] == null ? k[2] : pr[k[0]];
-        h += '<div class="knob"><div class="top"><span>' + k[1] + '</span><span>' + knobText(p.type, k[0], v) + '</span></div>' +
-          '<input type="range" list="detent5" min="0" max="10" step="0.1" value="' + v + '" data-knob="' + p.id + '" data-prop="' + k[0] + '"><div class="sub">' + bn + p.ref + ' · ' + TYPE_NAME[p.type] + '</div></div>';
-      });
-      return;
-    }
-    if (p.type === 'pot') {
-      var pos = pr.pos == null ? 5 : pr.pos;
-      h += '<div class="knob"><div class="top"><span>' + esc(pr.name || p.ref) + '</span><span>' + (+pos).toFixed(1) + '</span></div>' +
-        '<input type="range" list="detent5" min="0" max="10" step="0.1" value="' + pos + '" data-knob="' + p.id + '">' +
-        '<div class="sub">' + (p.blk && blockById(p.blk) ? esc(blkDef(blockById(p.blk)).name) + ' · ' : '') + p.ref + ' · ' + fmtValue(parseValue(pr.value), 'Ω') + ' ' + (pr.taper === 'A' ? 'audio taper' : pr.taper === 'C' ? 'reverse audio' : 'linear') + '</div></div>';
-    } else {
-      h += '<div class="toggle"><span><b>' + esc(pr.name || p.ref) + '</b> <span class="note">' + (p.blk && blockById(p.blk) ? esc(blkDef(blockById(p.blk)).name) + ' · ' : '') + p.ref + '</span></span><button class="sw' + (pr.on ? ' on' : '') + '" data-sw="' + p.id + '" title="Toggle"></button></div>';
-    }
+  groups.forEach(function (g) {
+    h += '<div class="kgrp">' + esc(g.name) + '</div>';
+    g.items.forEach(function (p) {
+      var pr = p.props;
+      if (CHIP_KNOBS[p.type]) {
+        CHIP_KNOBS[p.type].forEach(function (k) {
+          var v = pr[k[0]] == null ? k[2] : pr[k[0]];
+          h += '<div class="krow" title="' + esc(p.ref + ' · ' + TYPE_NAME[p.type]) + '"><span class="kl">' + k[1] + '</span><input type="range" list="detent5" min="0" max="10" step="0.1" value="' + v + '" data-knob="' + p.id + '" data-prop="' + k[0] + '"><span class="kv">' + knobText(p.type, k[0], v) + '</span></div>';
+        });
+      } else if (p.type === 'pot') {
+        var pos = pr.pos == null ? 5 : pr.pos;
+        h += '<div class="krow" title="' + esc(p.ref + ' · ' + fmtValue(parseValue(pr.value), 'Ω') + ' ' + (pr.taper === 'A' ? 'audio taper' : pr.taper === 'C' ? 'reverse audio taper' : 'linear')) + '"><span class="kl">' + esc(pr.name || p.ref) + '</span><input type="range" list="detent5" min="0" max="10" step="0.1" value="' + pos + '" data-knob="' + p.id + '"><span class="kv">' + (+pos).toFixed(1) + '</span></div>';
+      } else {
+        h += '<div class="krow" title="' + esc(p.ref) + '"><span class="kl">' + esc(pr.name || p.ref) + '</span><span><button class="sw' + (pr.on ? ' on' : '') + '" data-sw="' + p.id + '" title="Toggle"></button></span><span class="kv">' + (pr.on ? 'on' : 'off') + '</span></div>';
+      }
+    });
   });
   $('knobs').innerHTML = h;
 }
@@ -2699,7 +2713,7 @@ $('knobs').addEventListener('input', function (ev) {
   if (!ev.target._undo) { pushUndo(); ev.target._undo = true; }
   var dv = detent(+ev.target.value); if (dv !== +ev.target.value) ev.target.value = dv;
   p.props[prop] = dv;
-  ev.target.parentNode.querySelector('.top span:last-child').textContent = prop === 'pos' ? (+ev.target.value).toFixed(1) : knobText(p.type, prop, +ev.target.value);
+  ev.target.closest('.krow').querySelector('.kv').textContent = prop === 'pos' ? (+ev.target.value).toFixed(1) : knobText(p.type, prop, +ev.target.value);
   render(); scheduleSim(150); renderInspectorSoft();
 });
 $('knobs').addEventListener('change', function (ev) { ev.target._undo = false; persist(); });
