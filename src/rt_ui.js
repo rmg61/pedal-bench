@@ -35,17 +35,34 @@ function silenceAll() {
   liveWorkers.forEach(function (w) { try { w.terminate(); } catch (e) { } }); liveWorkers = [];
 }
 function outChain(a) {
-  var first = a.createGain(), node = first;
-  if ($('cabChk').checked) {
-    var hp = a.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 85; hp.Q.value = 0.7;
-    var pkf = a.createBiquadFilter(); pkf.type = 'peaking'; pkf.frequency.value = 1800; pkf.gain.value = 3; pkf.Q.value = 0.9;
-    var lp1 = a.createBiquadFilter(); lp1.type = 'lowpass'; lp1.frequency.value = 4200; lp1.Q.value = 0.8;
-    var lp2 = a.createBiquadFilter(); lp2.type = 'lowpass'; lp2.frequency.value = 6000; lp2.Q.value = 0.6;
-    node.connect(hp); hp.connect(pkf); pkf.connect(lp1); lp1.connect(lp2); node = lp2;
-  }
-  var gn = a.createGain(); gn.gain.value = +$('volSl').value; node.connect(gn); gn.connect(masterOut(a));
-  return { input: first, vol: gn };
+  var first = a.createGain(), amp = buildAmp(a, ampOf());
+  first.connect(amp.input);
+  // final soft limiter: transparent below 0.7, rounds off anything hotter instead of hard digital clipping
+  var lim = a.createWaveShaper(), lg = a.createGain(); lg.gain.value = 0.25; lim.curve = limiterCurve(); lim.oversample = '2x';
+  var gn = a.createGain(); gn.gain.value = +$('volSl').value; amp.output.connect(lg); lg.connect(lim); lim.connect(gn); gn.connect(masterOut(a));
+  var ch = { input: first, vol: gn, amp: amp, model: ampOf().model };
+  liveChains.push(ch); if (liveChains.length > 6) liveChains.shift();
+  return ch;
 }
+var liveChains = [], limCurve = null;
+function limiterCurve() {
+  if (limCurve) return limCurve;
+  var N = 4096; limCurve = new Float32Array(N);
+  for (var i = 0; i < N; i++) { var x = (i / (N - 1) * 2 - 1) * 4, a = Math.abs(x), y = a < 0.7 ? a : 0.7 + 0.3 * Math.tanh((a - 0.7) / 0.3); limCurve[i] = x < 0 ? -y : y; }
+  return limCurve;
+}
+// amp knob turned: update the running amps in place; amp model changed: swap the chain under the playing sound
+function ampChanged() {
+  var A = ampOf();
+  liveChains.forEach(function (ch) { if (ch.model === A.model) ch.amp.update(A); });
+  if (RT.chain && RT.chain.model !== A.model) {
+    var old = RT.chain; RT.chain = outChain(actx);
+    if (RT.node) { RT.node.disconnect(); RT.node.connect(RT.chain.input); }
+    if (RT.src) { RT.src.g.disconnect(); RT.src.g.connect(RT.chain.input); }
+    try { old.vol.disconnect(); } catch (e) { } if (old.amp.stop) old.amp.stop();
+  }
+}
+function syncAmpSel() { var s = $('ampSel'); if (s) s.value = ampOf().model; }
 function resampleTo(x, from, to) {
   if (from === to) return new Float32Array(x);
   var n = Math.floor(x.length * to / from), y = new Float32Array(n), k = from / to;
@@ -216,5 +233,15 @@ window.addEventListener('keydown', function (ev) {
 });
 $('volSl').addEventListener('input', function () { if (RT.chain) RT.chain.vol.gain.setTargetAtTime(+this.value, actx.currentTime, 0.02); });
 $('matchChk').addEventListener('change', function () { if (RT.on) { if (RT.kind === 'stream' && RT.worker) RT.worker.postMessage({ type: 'rt-set', match: this.checked, cleanGain: RT.live ? liveCleanGain() : rtCleanGain(makeInput()) }); else rtSwapLoop(); } });
-$('cabChk').addEventListener('change', function () { if (RT.on && RT.chain) { var a = actx, old = RT.chain; RT.chain = outChain(a); if (RT.node) { RT.node.disconnect(); RT.node.connect(RT.chain.input); } if (RT.src) { RT.src.g.disconnect(); RT.src.g.connect(RT.chain.input); } old.vol.disconnect(); } });
+(function () {
+  var s = $('ampSel'); s.innerHTML = AMP_ORDER.map(function (k) { return '<option value="' + k + '">' + esc(AMP_MODELS[k].name) + '</option>'; }).join('');
+  syncAmpSel();
+  s.addEventListener('change', function () {
+    pushUndo(); circuit.amp = ampDefaults(this.value); ampChanged(); render(); renderKnobs(); renderInspectorSoft(); persist();
+    // the amp card is wider than a plain output jack: keep it on screen
+    var ob = mode === 'blocks' && (circuit.blocks || []).filter(function (b) { return b.type === 'output'; })[0];
+    if (ob && (ob.x + blkSize(ob)[0]) * view.s + view.tx > $('boardWrap').clientWidth - 10) fitView();
+    toast(esc(AMP_MODELS[this.value].name) + ': ' + esc(AMP_MODELS[this.value].desc));
+  });
+})();
 $('noiseChk').addEventListener('change', function () { inputChanged(); });

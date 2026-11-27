@@ -10,6 +10,7 @@ function blkSize(b) {
   if (b.type === 'loose') return [BW, 70];
   if (b.type === 'mixer') return [270, 180];
   if (b.type === 'wetmix') return [BW + 20, 140];
+  if (b.type === 'output') { var nk = AMP_MODELS[ampOf().model].knobs.length; if (nk) return [Math.max(BW, 50 * nk + 30), BH]; return [130, 60]; }
   var T = BLOCKS[b.type]; if (T && T.io) return [110, 60];
   return [BW, BH];
 }
@@ -24,6 +25,7 @@ function blkPorts(b) { var T = BLOCKS[b.type]; return T ? Object.keys(T.ports) :
 function blkParts(b) { return circuit.parts.filter(function (p) { return p.blk === b.id; }); }
 function blkControls(b) {
   var T = BLOCKS[b.type], out = [];
+  if (b.type === 'output') return AMP_MODELS[ampOf().model].knobs.map(function (k) { return { part: ampPart(), label: AMP_KNOBS[k], kind: 'pot', prop: k }; });
   if (T && !b.custom) {
     (T.knobs || []).forEach(function (k) { var p = partById(b.map[k[0]]); if (p) out.push({ part: p, label: k[1], kind: 'pot', prop: k[2] || 'pos' }); });
     (T.switches || []).forEach(function (k) { var p = partById(b.map[k[0]]); if (p) out.push({ part: p, label: k[1], kind: 'sw' }); });
@@ -176,6 +178,7 @@ function renderBlocks() {
     h += '<rect class="blkbody" data-block="' + b.id + '" x="' + b.x + '" y="' + b.y + '" width="' + s[0] + '" height="' + s[1] + '" rx="10"><title>Drag to move · double-click to open its schematic</title></rect>';
     h += '<rect x="' + b.x + '" y="' + b.y + '" width="' + s[0] + '" height="5" rx="2" fill="' + col + '" pointer-events="none"/>';
     var title = D.name;
+    if (b.type === 'output') title = ampOf().model === 'none' ? 'Output (direct)' : 'Amp: ' + AMP_MODELS[ampOf().model].short;
     h += '<text class="btitle" x="' + (b.x + 10) + '" y="' + (b.y + 22) + '">' + esc(title) + '</text>';
     if (b.custom) h += '<text class="bbadge" x="' + (b.x + s[0] - 8) + '" y="' + (b.y + 22) + '" text-anchor="end">EDITED</text>';
     if (b.type === 'loose') h += '<text class="bsub" x="' + (b.x + 10) + '" y="' + (b.y + 40) + '">' + blkParts(b).length + ' parts · edit in Schematic</text>';
@@ -502,6 +505,13 @@ function renderBlockInspector(el) {
     return;
   }
   var bk = blockById(sel.id), D = blkDef(bk), T = BLOCKS[bk.type], h = '';
+  if (bk.type === 'output') {
+    var AMd = AMP_MODELS[ampOf().model];
+    el.innerHTML = '<div class="title">Output → amplifier</div><div class="field"><label>Amp</label><select id="iAmp">' + AMP_ORDER.map(function (k) { return '<option value="' + k + '"' + (k === ampOf().model ? ' selected' : '') + '>' + esc(AMP_MODELS[k].name) + '</option>'; }).join('') + '</select></div>' +
+      '<div class="desc">' + esc(AMd.desc) + '</div><div class="desc">Turn the amp’s knobs on this block or under Knobs &amp; switches. The amp is saved with your design. The scope shows the pedal’s own output, before the amp.</div>';
+    $('iAmp').onchange = function () { $('ampSel').value = this.value; $('ampSel').dispatchEvent(new Event('change')); };
+    return;
+  }
   h += '<div class="title">' + esc(D.name) + (bk.custom ? ' <span class="badge">Edited</span>' : '') + '</div><div class="desc">' + esc(D.desc) + '</div>';
   if (bk.custom) h += '<div class="desc" style="color:var(--warn)">You changed this block in the schematic, so your version is kept. Revert to get the stock circuit back (knob settings are kept).</div>';
   if (T && T.diodes && !bk.custom) {

@@ -147,7 +147,7 @@ function undo() { if (!undoStack.length) return; redoStack.push(snapshot()); res
 function redo() { if (!redoStack.length) return; undoStack.push(snapshot()); restore(redoStack.pop()); changed(); updateUndoBtns(); }
 function updateUndoBtns() { $('undoBtn').disabled = !undoStack.length; $('redoBtn').disabled = !redoStack.length; }
 function findSel() { if (!sel) return null; if (sel.kind === 'block') return blockById(sel.id); return sel.kind === 'part' ? partById(sel.id) : wireById(sel.id); }
-function partById(id) { for (var i = 0; i < circuit.parts.length; i++) if (circuit.parts[i].id === id) return circuit.parts[i]; return null; }
+function partById(id) { if (id === 'amp') return ampPart(); for (var i = 0; i < circuit.parts.length; i++) if (circuit.parts[i].id === id) return circuit.parts[i]; return null; }
 function wireById(id) { for (var i = 0; i < circuit.wires.length; i++) if (circuit.wires[i].id === id) return circuit.wires[i]; return null; }
 function pinPos(key) { var s = key.split(':'), p = partById(s[0]); if (!p) return null; return pinPositions(p)[+s[1]]; }
 function pinLabel(key) { var s = key.split(':'), p = partById(s[0]); if (!p) return key; return p.ref + ' ' + PINNAMES[p.type][+s[1]]; }
@@ -241,7 +241,7 @@ function loadCircuit(c, fit) {
   c.parts.forEach(function (p) { var n = parseInt(p.id.slice(1), 10); if (n > mx) mx = n; });
   c.wires.forEach(function (w) { var n = parseInt(w.id.slice(1), 10); if (n > mx) mx = n; });
   (c.blocks || []).forEach(function (b) { var n = parseInt(b.id.slice(1), 10); if (n > mx) mx = n; });
-  nextId = mx + 1; sel = null; probe = null;
+  nextId = mx + 1; sel = null; probe = null; ampOf(c); if (typeof syncAmpSel === 'function') syncAmpSel();
   if (mode === 'blocks') syncBlocks();
   changed(); if (fit) fitView();
 }
@@ -623,7 +623,8 @@ function renderSide() { renderKnobs(); renderInspector(); renderMsgs(); }
 function renderKnobs() {
   var ae = document.activeElement; if (ae && ae.classList && ae.classList.contains('kv') && $('knobs').contains(ae)) return; // don't wipe what's being typed
   var parts = circuit.parts.filter(function (p) { return p.type === 'pot' || p.type === 'switch' || CHIP_KNOBS[p.type]; });
-  if (!parts.length) { $('knobs').innerHTML = '<div class="note">Add a block with knobs (or a potentiometer or switch) and its controls show up here.</div>'; return; }
+  var AM = AMP_MODELS[ampOf().model];
+  if (!parts.length && !AM.knobs.length) { $('knobs').innerHTML = '<div class="note">Add a block with knobs (or a potentiometer or switch) and its controls show up here.</div>'; return; }
   // group controls by the block they belong to, in block order
   var groups = [], byKey = {};
   var order = (circuit.blocks || []).map(function (b) { return b.id; });
@@ -651,6 +652,14 @@ function renderKnobs() {
       }
     });
   });
+  if (AM.knobs.length) {
+    var A = ampOf();
+    h += '<div class="kgrp">Amp · ' + esc(AM.short) + '</div>';
+    AM.knobs.forEach(function (k) {
+      var v = A[k] == null ? AM.def[k] : A[k];
+      h += '<div class="krow" title="Amplifier ' + AMP_KNOBS[k] + '"><span class="kl">' + AMP_KNOBS[k] + '</span><input type="range" list="detent5" min="0" max="10" step="0.1" value="' + v + '" data-knob="amp" data-prop="' + k + '"><input class="kv" type="text" inputmode="decimal" spellcheck="false" title="Type a value (0–10) and press Enter" value="' + (+v).toFixed(1) + '" data-kv="amp" data-prop="' + k + '"></div>';
+    });
+  }
   $('knobs').innerHTML = h;
 }
 $('knobs').addEventListener('input', function (ev) {
@@ -760,7 +769,8 @@ function resetControls() {
   // playback volume back to its default too
   var VOL0 = +$('volSl').defaultValue || 0.85;
   if (+$('volSl').value !== VOL0) { $('volSl').value = VOL0; $('volSl').dispatchEvent(new Event('input')); }
-  toast('Knobs, pick strength and volume are back to their starting settings.' + (parts.length ? ' Undo brings your settings back.' : ''));
+  var A0 = ampOf(), AD = ampDefaults(A0.model); pushUndo(); for (var ak in AD) A0[ak] = AD[ak];
+  toast('Knobs, amp, pick strength and volume are back to their starting settings.' + (parts.length ? ' Undo brings your settings back.' : ''));
   if (!parts.length) return;
   pushUndo();
   parts.forEach(function (p) { var d = ctlDefaults(p); for (var k in d) p.props[k] = d[k]; });
@@ -1010,6 +1020,7 @@ function loadRecording(file) {
 var workerURL = URL.createObjectURL(new Blob([$('simsrc').textContent], { type: 'text/javascript' }));
 var worker = null, simId = 0, simTimer = null;
 function scheduleSim(ms) {
+  if (typeof ampChanged === 'function') ampChanged();
   sim.stale = true; clearTimeout(simTimer);
   if (RT && RT.on && RT.kind === 'stream') { rtNotify(); return; } // the live engine picks up changes itself; solve the scope later
   simTimer = setTimeout(runSim, ms == null ? 250 : ms);
@@ -1268,6 +1279,7 @@ $('selBar').addEventListener('click', function (ev) {
   if (a === 'del') deleteSel(); else if (a === 'rot') rotateSel(); else if (a === 'flip') flipSel();
   else if (a === 'probe') { var w = circuit.wires.filter(function (x) { return x.id === sel.id; })[0]; if (w) { probe = w.a; render(); drawScope(); } }
 });
+/*AMPS*/
 /*RTUI*/
 // ---------- phone layout: tabs, menu, mini transport, pinch zoom ----------
 document.body.dataset.tab = 'board';
@@ -1376,11 +1388,12 @@ function inputChanged() { makeInput(); sim.result = null; drawScope(); scheduleS
 })();
 function loadExample() {
   var v = $('exSel').value; pushUndo();
-  var isBlocks = v.indexOf('B:') === 0;
+  var isBlocks = v.indexOf('B:') === 0, keepAmp = JSON.parse(JSON.stringify(ampOf()));
   if (!isBlocks && mode === 'blocks') setMode('schematic');   // schematic examples are drawn as schematics
   if (isBlocks && mode === 'schematic') setMode('blocks');     // block designs open in Blocks view
   if (isBlocks) loadCircuit(buildPreset(BLOCK_PRESETS[v.slice(2)]), true);
   else loadCircuit(expandExample(EXAMPLES[v]), true);
+  circuit.amp = keepAmp; ampChanged(); syncAmpSel(); render(); renderKnobs(); if (mode === 'blocks') fitView();
   current.id = null; current.name = $('exSel').selectedOptions[0].textContent.replace(' (starter)', ''); current.dirty = false; showDocName(); persist();
   if (!(RT && RT.on)) setStatus('Loaded “' + current.name + '” (Undo brings back what you had)');
 }
@@ -1423,5 +1436,19 @@ if (saved) {
   } catch (e) { }
 }
 // expose for testing
-window.__pb = { get sim() { return sim; }, get circuit() { return circuit; }, play: play, setMode: setMode, get mode() { return mode; }, get rt() { return RT; }, dbg: function () { return { workers: liveWorkers.length, master: !!masterBus, on: RT.on, kind: RT.kind, fx: $('playFx').textContent }; }, changed: function () { changed(); }, tap: function () { if (!RT.chain) return null; if (!RT.an) { RT.an = actx.createAnalyser(); RT.an.fftSize = 8192; } RT.chain.vol.connect(RT.an); var d = new Float32Array(8192); RT.an.getFloatTimeDomainData(d); var s = 0; for (var i = 0; i < d.length; i++) s += d[i] * d[i]; return Math.sqrt(s / d.length); } };
+window.__pb = { get sim() { return sim; }, get circuit() { return circuit; }, play: play, setMode: setMode, get mode() { return mode; }, get rt() { return RT; }, ampTest: function (model, set, sig) {
+    // render a signal through one amp model offline; returns loudness and harmonic distortion
+    var A = Object.assign(ampDefaults(model), set || {}), x = sig === 'sine' ? null : makeInput();
+    var n = x ? x.length : FS, oc = new OfflineAudioContext(2, n, FS), buf = oc.createBuffer(1, n, FS), d = buf.getChannelData(0);
+    for (var i = 0; i < n; i++) d[i] = (x ? x[i] : (set && set._amp || 0.2) * Math.sin(2 * Math.PI * 220 * i / FS)) * OUT_GAIN;
+    var src = oc.createBufferSource(); src.buffer = buf; var amp = buildAmp(oc, A); src.connect(amp.input); amp.output.connect(oc.destination); src.start();
+    return oc.startRendering().then(function (r) {
+      var L = r.getChannelData(0), R = r.getChannelData(1), s0 = Math.round(n * 0.25), e = 0, eR = 0, pk = 0;
+      for (var i = s0; i < n; i++) { e += L[i] * L[i]; eR += R[i] * R[i]; pk = Math.max(pk, Math.abs(L[i])); }
+      var res = { rms: Math.sqrt(e / (n - s0)), rmsR: Math.sqrt(eR / (n - s0)), pk: pk };
+      if (!x) { var h = []; for (var k = 1; k <= 6; k++) { var c = 0, s = 0, w = 2 * Math.PI * 220 * k / FS; for (i = s0; i < n; i++) { c += L[i] * Math.cos(w * i); s += L[i] * Math.sin(w * i); } h.push(Math.hypot(c, s)); }
+        var hs = 0; for (k = 1; k < 6; k++) hs += h[k] * h[k]; res.thd = Math.sqrt(hs) / h[0]; }
+      return res;
+    });
+  }, dbg: function () { return { workers: liveWorkers.length, master: !!masterBus, on: RT.on, kind: RT.kind, fx: $('playFx').textContent }; }, changed: function () { changed(); }, tap: function () { if (!RT.chain) return null; if (!RT.an) { RT.an = actx.createAnalyser(); RT.an.fftSize = 8192; } RT.chain.vol.connect(RT.an); var d = new Float32Array(8192); RT.an.getFloatTimeDomainData(d); var s = 0; for (var i = 0; i < d.length; i++) s += d[i] * d[i]; return Math.sqrt(s / d.length); } };
 })();
