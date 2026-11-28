@@ -25,7 +25,7 @@ function blkPortPos(b, port) {
 }
 function blkPorts(b) { var T = BLOCKS[b.type]; return T ? Object.keys(T.ports) : []; }
 function blkParts(b) { return circuit.parts.filter(function (p) { return p.blk === b.id; }); }
-function blkControls(b) {
+function blkControls(b, all) {
   var T = BLOCKS[b.type], out = [];
   if (b.type === 'output') return AMP_MODELS[ampOf().model].knobs.map(function (k) { return { part: ampPart(), label: AMP_KNOBS[k], kind: 'pot', prop: k }; });
   if (T && !b.custom) {
@@ -36,7 +36,7 @@ function blkControls(b) {
       if (CHIP_KNOBS[p.type]) CHIP_KNOBS[p.type].forEach(function (k) { out.push({ part: p, label: k[1], kind: 'pot', prop: k[0] }); });
       if (p.type === 'pot') out.push({ part: p, label: p.props.name || p.ref, kind: 'pot', prop: 'pos' }); else if (p.type === 'switch') out.push({ part: p, label: p.props.name || p.ref, kind: 'sw' }); });
   }
-  return out.slice(0, b.type === 'mixer' ? 5 : (T && T.maxKnobs) || 3);
+  return all ? out : out.slice(0, b.type === 'mixer' ? 5 : (T && T.maxKnobs) || 3);
 }
 function blkLinks() {
   return circuit.wires.filter(function (w) { return w.link && blockById(w.lf) && blockById(w.lt) && partById(w.a.split(':')[0]) && partById(w.b.split(':')[0]); });
@@ -319,7 +319,7 @@ function blkDown(ev) {
   }
   if (d.knob) {
     var p = partById(d.knob), kp = d.prop || 'pos';
-    bdrag = { kind: 'knob', part: p, prop: kp, sy: ev.clientY, start: p.props[kp] == null ? 5 : p.props[kp], moved: false, undo: snapshot() };
+    bdrag = { kind: 'knob', part: p, prop: kp, sy: ev.clientY, v: p.props[kp] == null ? 5 : +p.props[kp], moved: false, undo: snapshot() };
     svg.setPointerCapture(ev.pointerId); return;
   }
   if (d.sw) { var sw = partById(d.sw); pushUndo(); sw.props.on = !sw.props.on; changed(); return; }
@@ -376,7 +376,9 @@ function blkMove(ev) {
   }
   if (!bdrag) return;
   if (bdrag.kind === 'knob') {
-    var np = detent(Math.max(0, Math.min(10, Math.round((bdrag.start + (bdrag.sy - ev.clientY) / 12) * 10) / 10)));
+    // 20 px per step of 1 (Shift: 200 px, for fine settings); the centre click only applies without Shift
+    bdrag.v = Math.max(0, Math.min(10, bdrag.v + (bdrag.sy - ev.clientY) / (ev.shiftKey ? 200 : 20))); bdrag.sy = ev.clientY;
+    var np = ev.shiftKey ? Math.round(bdrag.v * 100) / 100 : detent(Math.round(bdrag.v * 10) / 10);
     if (np !== bdrag.part.props[bdrag.prop]) {
       if (!bdrag.moved) { undoStack.push(bdrag.undo); redoStack.length = 0; updateUndoBtns(); bdrag.moved = true; }
       bdrag.part.props[bdrag.prop] = np; render(); renderKnobs(); scheduleSim(150);

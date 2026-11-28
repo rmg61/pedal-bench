@@ -1292,6 +1292,7 @@ $('playClean').addEventListener('click', function () { play('clean'); });
 
 // ---------- schematic: action bar on the selected part or wire (works with touch) ----------
 function placeSelBar() {
+  if (typeof renderPanel === 'function') renderPanel();
   var bar = $('selBar');
   var it = mode !== 'blocks' && sel && (sel.kind === 'part' ? partById(sel.id) : sel.kind === 'wire' ? circuit.wires.filter(function (w) { return w.id === sel.id; })[0] : null);
   if (!it) { bar.style.display = 'none'; return; }
@@ -1349,6 +1350,7 @@ $('selBar').addEventListener('click', function (ev) {
   else if (a === 'probe') { var w = circuit.wires.filter(function (x) { return x.id === sel.id; })[0]; if (w) { probe = w.a; render(); drawScope(); } }
 });
 /*AMPS*/
+/*PANEL*/
 /*RTUI*/
 // ---------- phone layout: tabs, menu, mini transport, pinch zoom ----------
 document.body.dataset.tab = 'board';
