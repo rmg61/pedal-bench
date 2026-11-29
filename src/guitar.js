@@ -6,7 +6,9 @@ var GTR = (function () {
     'bridge-hb': { name: 'Bridge humbucker', coils: [0.055, 0.095], f: 3300, q: 1.7 },
     'neck-hb': { name: 'Neck humbucker', coils: [0.22, 0.26], f: 2800, q: 1.5 },
     'bridge-sc': { name: 'Bridge single-coil', coils: [0.065], f: 5000, q: 2.3 },
-    'neck-sc': { name: 'Neck single-coil', coils: [0.25], f: 4300, q: 2.1 }
+    'neck-sc': { name: 'Neck single-coil', coils: [0.25], f: 4300, q: 2.1 },
+    // Strat in-between: bridge and middle coils together (lower load, so a less peaky resonance) — the “quack”
+    'bm-sc': { name: 'Bridge + middle single-coils', coils: [0.065, 0.15], f: 5600, q: 1.3 }
   };
   function rng(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; var t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
   // phase delay (samples) of a filter given as numerator/denominator in z^-1, at w

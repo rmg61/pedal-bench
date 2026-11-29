@@ -450,7 +450,7 @@ details.more{margin-top:6px}details.more summary{cursor:pointer;color:var(--dim)
       <div class="row synthOnly"><select id="noteSel" style="flex:1"></select><button id="riffEditBtn" class="mini" style="display:none;white-space:nowrap">✎ New</button></div>
       <div class="row synthOnly"><label>Player</label><select id="playerSel" style="flex:1" title="Play the virtual guitar in a player’s style"></select></div>
       <div id="playerInfo" class="synthOnly" style="display:none"></div>
-      <div class="row synthOnly"><label>Pickup</label><select id="pickupSel" style="flex:1"><option value="bridge-hb">Bridge humbucker</option><option value="neck-hb">Neck humbucker</option><option value="bridge-sc">Bridge single-coil</option><option value="neck-sc">Neck single-coil</option></select></div>
+      <div class="row synthOnly"><label>Pickup</label><select id="pickupSel" style="flex:1"><option value="bridge-hb">Bridge humbucker</option><option value="neck-hb">Neck humbucker</option><option value="bridge-sc">Bridge single-coil</option><option value="neck-sc">Neck single-coil</option><option value="bm-sc">Bridge + middle (Strat in-between)</option></select></div>
       <div class="row synthOnly"><label>Picking</label><div class="seg" id="pickSeg"><button data-h="soft">Soft</button><button data-h="med" class="on">Medium</button><button data-h="hard">Hard</button></div></div>
       <div class="recOnly" style="display:none">
         <div class="row"><button id="recBtn" style="flex:1">Choose audio file…</button><input type="file" id="recFile" accept="audio/*,.wav,.mp3,.m4a,.aiff,.flac,.ogg" style="display:none"></div>
@@ -1741,7 +1741,9 @@ var GTR = (function () {
     'bridge-hb': { name: 'Bridge humbucker', coils: [0.055, 0.095], f: 3300, q: 1.7 },
     'neck-hb': { name: 'Neck humbucker', coils: [0.22, 0.26], f: 2800, q: 1.5 },
     'bridge-sc': { name: 'Bridge single-coil', coils: [0.065], f: 5000, q: 2.3 },
-    'neck-sc': { name: 'Neck single-coil', coils: [0.25], f: 4300, q: 2.1 }
+    'neck-sc': { name: 'Neck single-coil', coils: [0.25], f: 4300, q: 2.1 },
+    // Strat in-between: bridge and middle coils together (lower load, so a less peaky resonance) — the “quack”
+    'bm-sc': { name: 'Bridge + middle single-coils', coils: [0.065, 0.15], f: 5600, q: 1.3 }
   };
   function rng(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; var t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
   // phase delay (samples) of a filter given as numerator/denominator in z^-1, at w
@@ -5413,9 +5415,12 @@ var PLAYERS = {
   },
   knopfler: {
     name: 'Mark Knopfler',
-    feel: { pickup: 'bridge-sc', hardness: 0.55, pickPos: 0.14, finger: true, vib: { cents: 14, rate: 5.5, onset: 0.3 } },
-    about: 'Plays fingerstyle without a pick. Early Dire Straits: a Stratocaster into an almost clean Fender Vibrolux. “Money for Nothing”: a Les Paul through a wah left half-down (“half-cocked”) into an overdriven amp.',
+    feel: { pickup: 'bm-sc', hardness: 0.55, pickPos: 0.14, finger: true, vib: { cents: 14, rate: 5.5, onset: 0.3 } },
+    about: 'Plays fingerstyle without a pick. Early Dire Straits: a ’61 Stratocaster (switch wedged between bridge and middle) into an almost clean Fender Vibrolux or Twin. “Money for Nothing”: a Les Paul through a wah left half-down (“half-cocked”) into an overdriven amp.',
     rigs: [
+      { name: '“Sultans of Swing” solo', amp: { model: 'twin', gain: 4, bass: 5, mid: 6, treble: 6, reverb: 2, master: 5 }, pickup: 'bm-sc',
+        note: 'No pedals: Knopfler said the solo was just a Fender Twin and his ’61 Strat with the 3-way switch jammed between bridge and middle. So: the guitar straight into our American Twin, pickup set to Bridge + middle, played with the fingers. The amp is clean; dig in with Hard picking for a little edge.',
+        blocks: [['input', 0, 60], ['output', 260, 60]], links: [[0, 1]] },
       { name: 'Early Straits clean', amp: { model: 'deluxe', gain: 5, bass: 5, mid: 6, treble: 6, reverb: 2, master: 5 },
         note: 'Light compression into our Clean American amp (the closest model here to a Vibrolux). Pickup set to Bridge single-coil; the Strat’s in-between positions aren’t modelled.',
         blocks: [['input', 0, 60], ['comp', 170, 30, { 'X.sus': 3, 'X.lvl': 3.8 }], ['output', 380, 60]], links: [[0, 1], [1, 2]] },

@@ -17,9 +17,12 @@ var PLAYERS = {
   },
   knopfler: {
     name: 'Mark Knopfler',
-    feel: { pickup: 'bridge-sc', hardness: 0.55, pickPos: 0.14, finger: true, vib: { cents: 14, rate: 5.5, onset: 0.3 } },
-    about: 'Plays fingerstyle without a pick. Early Dire Straits: a Stratocaster into an almost clean Fender Vibrolux. “Money for Nothing”: a Les Paul through a wah left half-down (“half-cocked”) into an overdriven amp.',
+    feel: { pickup: 'bm-sc', hardness: 0.55, pickPos: 0.14, finger: true, vib: { cents: 14, rate: 5.5, onset: 0.3 } },
+    about: 'Plays fingerstyle without a pick. Early Dire Straits: a ’61 Stratocaster (switch wedged between bridge and middle) into an almost clean Fender Vibrolux or Twin. “Money for Nothing”: a Les Paul through a wah left half-down (“half-cocked”) into an overdriven amp.',
     rigs: [
+      { name: '“Sultans of Swing” solo', amp: { model: 'twin', gain: 4, bass: 5, mid: 6, treble: 6, reverb: 2, master: 5 }, pickup: 'bm-sc',
+        note: 'No pedals: Knopfler said the solo was just a Fender Twin and his ’61 Strat with the 3-way switch jammed between bridge and middle. So: the guitar straight into our American Twin, pickup set to Bridge + middle, played with the fingers. The amp is clean; dig in with Hard picking for a little edge.',
+        blocks: [['input', 0, 60], ['output', 260, 60]], links: [[0, 1]] },
       { name: 'Early Straits clean', amp: { model: 'deluxe', gain: 5, bass: 5, mid: 6, treble: 6, reverb: 2, master: 5 },
         note: 'Light compression into our Clean American amp (the closest model here to a Vibrolux). Pickup set to Bridge single-coil; the Strat’s in-between positions aren’t modelled.',
         blocks: [['input', 0, 60], ['comp', 170, 30, { 'X.sus': 3, 'X.lvl': 3.8 }], ['output', 380, 60]], links: [[0, 1], [1, 2]] },
