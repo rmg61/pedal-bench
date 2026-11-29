@@ -36,8 +36,10 @@ function renderPanel() {
   if (!P) { el.style.display = 'none'; PANEL.key = ''; return; }
   // same selection and same set of controls: update the knobs in place (keeps focus, double-clicks and drags working)
   var key = (sel.kind + sel.id) + '|' + P.title + '|' + P.ctls.map(function (c) { return c.part.id + '.' + (c.prop || 'sw') + '.' + c.label; }).join(',');
+  var pb = sel.kind === 'block' && blockById(sel.id), pled = el.querySelector('.pled');
   if (key === PANEL.key && el.style.display !== 'none') {
     PANEL.ctls = P.ctls;
+    if (pled) pled.classList.toggle('off', !!(pb && pb.bypass));
     P.ctls.forEach(function (c, i) {
       if (c.kind === 'sw') { var b = el.querySelector('.psw[data-pi="' + i + '"]'); if (b) { b.classList.toggle('on', !!c.part.props.on); b.textContent = c.part.props.on ? 'ON' : 'OFF'; } }
       else updatePanelKnob(i);
@@ -45,7 +47,7 @@ function renderPanel() {
     return;
   }
   PANEL.key = key; PANEL.ctls = P.ctls;
-  var h = '<div class="ptop"><span class="pled"></span><span class="ptitle">' + esc(P.title) + '</span><span class="phint">drag · Shift = fine · scroll · double-click = default</span><button class="pclose" title="Close">✕</button></div><div class="pknobs">';
+  var h = '<div class="ptop"><span class="pled' + (pb && pb.bypass ? ' off' : '') + '"' + (pb && blkPassPorts(pb) && !(BLOCKS[pb.type] && BLOCKS[pb.type].io) ? ' data-byp="' + pb.id + '" title="Footswitch: click to turn this block on or make it a passthrough"' : '') + '></span><span class="ptitle">' + esc(P.title) + '</span><span class="phint">drag · Shift = fine · scroll · double-click = default</span><button class="pclose" title="Close">✕</button></div><div class="pknobs">';
   P.ctls.forEach(function (c, i) {
     if (c.kind === 'sw') { h += '<div class="pk"><button class="psw' + (c.part.props.on ? ' on' : '') + '" data-pi="' + i + '">' + (c.part.props.on ? 'ON' : 'OFF') + '</button><div class="plbl">' + esc(c.label) + '</div></div>'; return; }
     var v = ctlVal(c);

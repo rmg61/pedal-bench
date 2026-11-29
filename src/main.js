@@ -629,6 +629,8 @@ window.addEventListener('pointerup', function (ev) {
   }
 });
 
+$('pedalPanel').addEventListener('click', function (ev) { var t = ev.target.closest && ev.target.closest('.pled[data-byp]'); if (t) toggleBypass(blockById(t.dataset.byp)); });
+$('knobs').addEventListener('click', function (ev) { var t = ev.target.closest && ev.target.closest('[data-byp]'); if (t) toggleBypass(blockById(t.dataset.byp)); });
 // keyboard
 window.addEventListener('keydown', function (ev) {
   var tag = (ev.target.tagName || '').toLowerCase();
@@ -639,6 +641,7 @@ window.addEventListener('keydown', function (ev) {
   if (mod && (ev.key === 's' || ev.key === 'S')) { ev.preventDefault(); quickSave(); return; }
   if (mod && (ev.key === 'o' || ev.key === 'O')) { ev.preventDefault(); openOpen(); return; }
   if (mod) return;
+  if ((ev.key === 'b' || ev.key === 'B') && mode === 'blocks' && sel && sel.kind === 'block') { toggleBypass(blockById(sel.id)); return; }
   if (ev.key === 'r' || ev.key === 'R') rotateSel();
   else if (ev.key === 'f' || ev.key === 'F') flipSel();
   else if (ev.key === 'Delete' || ev.key === 'Backspace') { ev.preventDefault(); deleteSel(); }
@@ -665,7 +668,8 @@ function renderKnobs() {
   groups.sort(function (a, b) { return a.idx - b.idx; });
   var h = '';
   groups.forEach(function (g) {
-    h += '<div class="kgrp">' + esc(g.name) + '</div>';
+    var gb = g.key !== '_' && blockById(g.key), canByp = gb && blkPassPorts(gb) && !(BLOCKS[gb.type] && BLOCKS[gb.type].io);
+    h += '<div class="kgrp">' + esc(g.name) + (canByp ? '<button class="kbyp' + (gb.bypass ? ' off' : '') + '" data-byp="' + gb.id + '" title="Click to ' + (gb.bypass ? 'switch this block back on' : 'make this block a passthrough') + '">' + (gb.bypass ? 'Passthrough' : 'On') + '</button>' : '') + '</div>';
     g.items.forEach(function (p) {
       var pr = p.props;
       if (CHIP_KNOBS[p.type]) {

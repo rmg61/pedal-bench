@@ -157,12 +157,25 @@ function pinPositions(part) {
 
 // Build netlist. Returns {nets, pinNet, job, errors, warnings, outNet, inNet}
 Object.keys(CHIPDEF).forEach(function (k) { PINDEF[k] = [[-40, 0], [40, 0]]; PINNAMES[k] = ['in', 'out']; });
+// [input pin, output pin] a block passes the signal between when bypassed, or null if it can't be bypassed
+function blkPassPorts(b) {
+  if (!b || !b.ports || !b.ports.out || b.type === 'loose') return null;
+  var k = b.ports.in ? 'in' : Object.keys(b.ports).filter(function (k) { return /^in/.test(k); })[0];
+  return k ? [b.ports[k], b.ports.out] : null;
+}
 function buildNetlist(circuit, vcc) {
   var parent = {};
   function find(a) { while (parent[a] !== a) { parent[a] = parent[parent[a]]; a = parent[a]; } return a; }
   function union(a, b) { a = find(a); b = find(b); if (a !== b) parent[a] = b; }
   var posMap = {};
   var parts = circuit.parts;
+  // Passthrough (bypassed) blocks: leave their circuit out and join the block's input straight to its output
+  var byp = (circuit.blocks || []).filter(function (b) { return b.bypass && blkPassPorts(b); });
+  if (byp.length) {
+    var gone = {}; byp.forEach(function (b) { gone[b.id] = 1; });
+    parts = parts.filter(function (p) { return !gone[p.blk]; });
+    byp.forEach(function (b) { var pp = blkPassPorts(b); parent[pp[0]] = pp[0]; parent[pp[1]] = pp[1]; });
+  }
   parts.forEach(function (p) {
     pinPositions(p).forEach(function (pos, i) {
       var key = p.id + ':' + i; parent[key] = key;
@@ -175,6 +188,7 @@ function buildNetlist(circuit, vcc) {
     if (parent[w.a] === undefined || parent[w.b] === undefined) return;
     union(w.a, w.b);
   });
+  if (byp && byp.length) byp.forEach(function (b) { var pp = blkPassPorts(b); union(pp[0], pp[1]); });
   // classify roots
   var rootInfo = {};
   function info(r) { return rootInfo[r] || (rootInfo[r] = { gnd: false, vcc: false, input: false, pins: [] }); }

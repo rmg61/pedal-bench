@@ -72,6 +72,13 @@ function fitBlockText(root) {
     t.style.fontSize = Math.max(5, fs * max / w * 0.98).toFixed(2) + 'px';
   });
 }
+function toggleBypass(b) {
+  if (!b || !blkPassPorts(b) || (BLOCKS[b.type] && BLOCKS[b.type].io)) return;
+  pushUndo(); b.bypass = !b.bypass;
+  sel = { kind: 'block', id: b.id };
+  changed();
+  toast((BLOCKS[b.type] ? BLOCKS[b.type].name : 'Block') + (b.bypass ? ': passthrough — the signal skips it.' : ': back on.'));
+}
 function blkOfPin(key) { var p = partById(key.split(':')[0]); return p && p.blk ? blockById(p.blk) : null; }
 
 // Bring block bookkeeping up to date after schematic edits
@@ -215,13 +222,19 @@ function renderBlocks() {
   });
   blocks.forEach(function (b) {
     var D = blkDef(b), col = CAT_COLOR[b.custom ? 'Custom' : D.cat] || '#aaa', s = blkSize(b), isSel = sel && sel.kind === 'block' && sel.id === b.id;
-    h += '<g class="blk' + (isSel ? ' sel' : '') + '">';
+    var pass = blkPassPorts(b) && !(BLOCKS[b.type] && BLOCKS[b.type].io) ? (b.ports.in ? 'in' : blkPorts(b).filter(function (k) { return /^in/.test(k); })[0]) : null;
+    h += '<g class="blk' + (isSel ? ' sel' : '') + (pass && b.bypass ? ' byp' : '') + '">';
     h += '<rect class="blkbody" data-block="' + b.id + '" x="' + b.x + '" y="' + b.y + '" width="' + s[0] + '" height="' + s[1] + '" rx="10"><title>Drag to move · double-click to open its schematic</title></rect>';
     h += '<rect x="' + b.x + '" y="' + b.y + '" width="' + s[0] + '" height="5" rx="2" fill="' + col + '" pointer-events="none"/>';
     var title = D.name;
     if (b.type === 'output') title = ampOf().model === 'none' ? 'Output (direct)' : 'Amp: ' + AMP_MODELS[ampOf().model].short;
     h += '<text class="btitle" data-fit="' + (s[0] - 20) + '" x="' + (b.x + s[0] / 2) + '" y="' + (b.y + 22) + '" text-anchor="middle">' + esc(title) + '</text>';
-    if (b.custom) h += '<text class="bbadge" x="' + (b.x + 4) + '" y="' + (b.y - 6) + '">EDITED</text>';
+    if (b.custom) h += '<text class="bbadge" x="' + (b.x + (pass ? 16 : 4)) + '" y="' + (b.y - 6) + '">EDITED</text>';
+    if (pass && b.bypass) {
+      var pi = blkPortPos(b, pass), po = blkPortPos(b, 'out');
+      h += '<path class="bpass" d="M' + pi[0] + ' ' + pi[1] + 'L' + po[0] + ' ' + po[1] + '"/>';
+      h += '<text class="bpasslbl" x="' + (b.x + s[0] / 2) + '" y="' + (b.y + s[1] + 15) + '" text-anchor="middle">PASSTHROUGH</text>';
+    }
     if (b.type === 'loose') h += '<text class="bsub" data-fit="' + (s[0] - 20) + '" x="' + (b.x + s[0] / 2) + '" y="' + (b.y + 40) + '" text-anchor="middle">' + blkParts(b).length + ' parts · edit in Schematic</text>';
     if (b.opts && b.opts.diode && BLOCKS[b.type] && BLOCKS[b.type].diodes) {
       var dn = DIODE_CHOICES.filter(function (c) { return c[0] === b.opts.diode; })[0];
@@ -250,6 +263,7 @@ function renderBlocks() {
       var PL = BLOCKS[b.type] && BLOCKS[b.type].portLabels;
       if (PL && PL[pt]) h += '<text class="bsub" x="' + (q[0] + 11) + '" y="' + (q[1] + 4) + '">' + PL[pt] + '</text>';
     });
+    if (pass) h += '<g class="bfs' + (b.bypass ? ' off' : '') + '"><circle data-bypass="' + b.id + '" cx="' + b.x + '" cy="' + b.y + '" r="11"><title>' + (b.bypass ? 'Passthrough: the signal skips this block. Click to switch the block back on' : 'Block is on. Click to make it a passthrough (the signal skips it)') + ' · shortcut B</title></circle><circle class="led" cx="' + b.x + '" cy="' + b.y + '" r="4.5"/></g>';
     h += '<g class="bdel"><circle data-delblk="' + b.id + '" cx="' + (b.x + s[0]) + '" cy="' + b.y + '" r="12"><title>Delete block</title></circle><path d="M' + (b.x + s[0] - 4.5) + ' ' + (b.y - 4.5) + 'l9 9m0 -9l-9 9"/></g>';
     h += '</g>';
   });
@@ -337,6 +351,7 @@ function blkDown(ev) {
     if (tg || save.picked) { finishWithTarget(save, tg); return; }
     linking = null; $('tempG').innerHTML = ''; setHint(); render(); return;
   }
+  if (d.bypass) { ev.stopPropagation(); toggleBypass(blockById(d.bypass)); return; }
   if (d.delblk) { sel = { kind: 'block', id: d.delblk }; deleteSel(); return; }
   if (d.dellink) { sel = { kind: 'link', id: d.dellink }; deleteSel(); return; }
   if (d.port) {

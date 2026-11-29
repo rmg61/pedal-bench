@@ -59,6 +59,17 @@ button.mini{padding:2px 9px;font-size:11px;letter-spacing:0;text-transform:none;
 .bport{fill:#8fb8ff;stroke:#0f2620;stroke-width:2.5;pointer-events:none;transition:r .12s}
 .bporthit{fill:transparent;cursor:crosshair}
 .bporthit:hover+.bport{fill:var(--hl);r:11px}
+.kgrp .kbyp{font-size:10px;padding:1px 8px;border-radius:999px;background:#3a1f1c;border:1px solid #ff4d3d;color:#ffb3aa;letter-spacing:.04em;text-transform:none}
+.kgrp .kbyp.off{background:#2a2f33;border-color:#5a6670;color:#9aa6ae}
+.bfs circle{cursor:pointer}
+.bfs circle:first-child{fill:#2b3133;stroke:#0f2620;stroke-width:2}
+.bfs .led{fill:#ff4d3d;filter:drop-shadow(0 0 4px #ff4d3d);pointer-events:none}
+.bfs.off .led{fill:#4a3533;filter:none}
+.bfs:hover circle:first-child{fill:#3c4548}
+.blk.byp .blkbody{fill:#15201d;stroke-dasharray:6 4}
+.blk.byp .bknob,.blk.byp .bknobptr,.blk.byp .bklbl,.blk.byp .bkval,.blk.byp .btitle,.blk.byp .bsw{opacity:.45}
+.bpass{stroke:#ff9a5c;stroke-width:3;stroke-dasharray:8 6;fill:none;pointer-events:none;opacity:.85}
+.bpasslbl{font-size:9.5px;font-weight:700;letter-spacing:.08em;fill:#ff9a5c;pointer-events:none}
 .bdel circle,.ldel circle{fill:#d9483b;stroke:#0f2620;stroke-width:2;cursor:pointer}
 .bdel path,.ldel path{stroke:#fff;stroke-width:2.2;stroke-linecap:round;pointer-events:none}
 .bdel,.ldel{opacity:0;pointer-events:none;transition:opacity .12s}
@@ -144,7 +155,7 @@ button.mini{padding:2px 9px;font-size:11px;letter-spacing:0;text-transform:none;
 .play #stopBtn{flex:0 0 40px}
 .chk{display:flex;align-items:center;gap:6px;color:var(--dim);font-size:12px;cursor:pointer}
 .knob{margin:6px 0 10px}
-.kgrp{font-size:11px;font-weight:700;color:var(--dim);margin:10px 0 2px;padding-top:6px;border-top:1px solid var(--line)}
+.kgrp{display:flex;justify-content:space-between;align-items:center;font-size:11px;font-weight:700;color:var(--dim);margin:10px 0 2px;padding-top:6px;border-top:1px solid var(--line)}
 .kgrp:first-child{border-top:0;padding-top:0;margin-top:2px}
 .krow{display:grid;grid-template-columns:74px minmax(0,1fr) 58px;align-items:center;gap:6px;min-height:26px}
 .krow .kl{font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -271,6 +282,8 @@ details.more{margin-top:6px}details.more summary{cursor:pointer;color:var(--dim)
   background:linear-gradient(180deg,color-mix(in srgb,var(--pc,#999) 26%,#1b1f27),color-mix(in srgb,var(--pc,#999) 12%,#14171d));
   border:1px solid color-mix(in srgb,var(--pc,#999) 55%,#333);border-radius:14px;box-shadow:0 14px 40px rgba(0,0,0,.6);padding:10px 14px 12px}
 #pedalPanel .ptop{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+#pedalPanel .pled.off{background:#4a3533;box-shadow:none}
+#pedalPanel .pled[data-byp]{cursor:pointer;width:13px;height:13px}
 #pedalPanel .pled{width:9px;height:9px;border-radius:50%;background:#ff4a3d;box-shadow:0 0 8px #ff4a3d}
 #pedalPanel .ptitle{font-weight:700;letter-spacing:.04em;color:#fff}
 #pedalPanel .phint{font-size:11px;color:#ffffff88;margin-left:8px;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -1415,12 +1428,25 @@ function pinPositions(part) {
 
 // Build netlist. Returns {nets, pinNet, job, errors, warnings, outNet, inNet}
 Object.keys(CHIPDEF).forEach(function (k) { PINDEF[k] = [[-40, 0], [40, 0]]; PINNAMES[k] = ['in', 'out']; });
+// [input pin, output pin] a block passes the signal between when bypassed, or null if it can't be bypassed
+function blkPassPorts(b) {
+  if (!b || !b.ports || !b.ports.out || b.type === 'loose') return null;
+  var k = b.ports.in ? 'in' : Object.keys(b.ports).filter(function (k) { return /^in/.test(k); })[0];
+  return k ? [b.ports[k], b.ports.out] : null;
+}
 function buildNetlist(circuit, vcc) {
   var parent = {};
   function find(a) { while (parent[a] !== a) { parent[a] = parent[parent[a]]; a = parent[a]; } return a; }
   function union(a, b) { a = find(a); b = find(b); if (a !== b) parent[a] = b; }
   var posMap = {};
   var parts = circuit.parts;
+  // Passthrough (bypassed) blocks: leave their circuit out and join the block's input straight to its output
+  var byp = (circuit.blocks || []).filter(function (b) { return b.bypass && blkPassPorts(b); });
+  if (byp.length) {
+    var gone = {}; byp.forEach(function (b) { gone[b.id] = 1; });
+    parts = parts.filter(function (p) { return !gone[p.blk]; });
+    byp.forEach(function (b) { var pp = blkPassPorts(b); parent[pp[0]] = pp[0]; parent[pp[1]] = pp[1]; });
+  }
   parts.forEach(function (p) {
     pinPositions(p).forEach(function (pos, i) {
       var key = p.id + ':' + i; parent[key] = key;
@@ -1433,6 +1459,7 @@ function buildNetlist(circuit, vcc) {
     if (parent[w.a] === undefined || parent[w.b] === undefined) return;
     union(w.a, w.b);
   });
+  if (byp && byp.length) byp.forEach(function (b) { var pp = blkPassPorts(b); union(pp[0], pp[1]); });
   // classify roots
   var rootInfo = {};
   function info(r) { return rootInfo[r] || (rootInfo[r] = { gnd: false, vcc: false, input: false, pins: [] }); }
@@ -2653,6 +2680,13 @@ function fitBlockText(root) {
     t.style.fontSize = Math.max(5, fs * max / w * 0.98).toFixed(2) + 'px';
   });
 }
+function toggleBypass(b) {
+  if (!b || !blkPassPorts(b) || (BLOCKS[b.type] && BLOCKS[b.type].io)) return;
+  pushUndo(); b.bypass = !b.bypass;
+  sel = { kind: 'block', id: b.id };
+  changed();
+  toast((BLOCKS[b.type] ? BLOCKS[b.type].name : 'Block') + (b.bypass ? ': passthrough — the signal skips it.' : ': back on.'));
+}
 function blkOfPin(key) { var p = partById(key.split(':')[0]); return p && p.blk ? blockById(p.blk) : null; }
 
 // Bring block bookkeeping up to date after schematic edits
@@ -2796,13 +2830,19 @@ function renderBlocks() {
   });
   blocks.forEach(function (b) {
     var D = blkDef(b), col = CAT_COLOR[b.custom ? 'Custom' : D.cat] || '#aaa', s = blkSize(b), isSel = sel && sel.kind === 'block' && sel.id === b.id;
-    h += '<g class="blk' + (isSel ? ' sel' : '') + '">';
+    var pass = blkPassPorts(b) && !(BLOCKS[b.type] && BLOCKS[b.type].io) ? (b.ports.in ? 'in' : blkPorts(b).filter(function (k) { return /^in/.test(k); })[0]) : null;
+    h += '<g class="blk' + (isSel ? ' sel' : '') + (pass && b.bypass ? ' byp' : '') + '">';
     h += '<rect class="blkbody" data-block="' + b.id + '" x="' + b.x + '" y="' + b.y + '" width="' + s[0] + '" height="' + s[1] + '" rx="10"><title>Drag to move · double-click to open its schematic</title></rect>';
     h += '<rect x="' + b.x + '" y="' + b.y + '" width="' + s[0] + '" height="5" rx="2" fill="' + col + '" pointer-events="none"/>';
     var title = D.name;
     if (b.type === 'output') title = ampOf().model === 'none' ? 'Output (direct)' : 'Amp: ' + AMP_MODELS[ampOf().model].short;
     h += '<text class="btitle" data-fit="' + (s[0] - 20) + '" x="' + (b.x + s[0] / 2) + '" y="' + (b.y + 22) + '" text-anchor="middle">' + esc(title) + '</text>';
-    if (b.custom) h += '<text class="bbadge" x="' + (b.x + 4) + '" y="' + (b.y - 6) + '">EDITED</text>';
+    if (b.custom) h += '<text class="bbadge" x="' + (b.x + (pass ? 16 : 4)) + '" y="' + (b.y - 6) + '">EDITED</text>';
+    if (pass && b.bypass) {
+      var pi = blkPortPos(b, pass), po = blkPortPos(b, 'out');
+      h += '<path class="bpass" d="M' + pi[0] + ' ' + pi[1] + 'L' + po[0] + ' ' + po[1] + '"/>';
+      h += '<text class="bpasslbl" x="' + (b.x + s[0] / 2) + '" y="' + (b.y + s[1] + 15) + '" text-anchor="middle">PASSTHROUGH</text>';
+    }
     if (b.type === 'loose') h += '<text class="bsub" data-fit="' + (s[0] - 20) + '" x="' + (b.x + s[0] / 2) + '" y="' + (b.y + 40) + '" text-anchor="middle">' + blkParts(b).length + ' parts · edit in Schematic</text>';
     if (b.opts && b.opts.diode && BLOCKS[b.type] && BLOCKS[b.type].diodes) {
       var dn = DIODE_CHOICES.filter(function (c) { return c[0] === b.opts.diode; })[0];
@@ -2831,6 +2871,7 @@ function renderBlocks() {
       var PL = BLOCKS[b.type] && BLOCKS[b.type].portLabels;
       if (PL && PL[pt]) h += '<text class="bsub" x="' + (q[0] + 11) + '" y="' + (q[1] + 4) + '">' + PL[pt] + '</text>';
     });
+    if (pass) h += '<g class="bfs' + (b.bypass ? ' off' : '') + '"><circle data-bypass="' + b.id + '" cx="' + b.x + '" cy="' + b.y + '" r="11"><title>' + (b.bypass ? 'Passthrough: the signal skips this block. Click to switch the block back on' : 'Block is on. Click to make it a passthrough (the signal skips it)') + ' · shortcut B</title></circle><circle class="led" cx="' + b.x + '" cy="' + b.y + '" r="4.5"/></g>';
     h += '<g class="bdel"><circle data-delblk="' + b.id + '" cx="' + (b.x + s[0]) + '" cy="' + b.y + '" r="12"><title>Delete block</title></circle><path d="M' + (b.x + s[0] - 4.5) + ' ' + (b.y - 4.5) + 'l9 9m0 -9l-9 9"/></g>';
     h += '</g>';
   });
@@ -2918,6 +2959,7 @@ function blkDown(ev) {
     if (tg || save.picked) { finishWithTarget(save, tg); return; }
     linking = null; $('tempG').innerHTML = ''; setHint(); render(); return;
   }
+  if (d.bypass) { ev.stopPropagation(); toggleBypass(blockById(d.bypass)); return; }
   if (d.delblk) { sel = { kind: 'block', id: d.delblk }; deleteSel(); return; }
   if (d.dellink) { sel = { kind: 'link', id: d.dellink }; deleteSel(); return; }
   if (d.port) {
@@ -3579,6 +3621,8 @@ window.addEventListener('pointerup', function (ev) {
   }
 });
 
+$('pedalPanel').addEventListener('click', function (ev) { var t = ev.target.closest && ev.target.closest('.pled[data-byp]'); if (t) toggleBypass(blockById(t.dataset.byp)); });
+$('knobs').addEventListener('click', function (ev) { var t = ev.target.closest && ev.target.closest('[data-byp]'); if (t) toggleBypass(blockById(t.dataset.byp)); });
 // keyboard
 window.addEventListener('keydown', function (ev) {
   var tag = (ev.target.tagName || '').toLowerCase();
@@ -3589,6 +3633,7 @@ window.addEventListener('keydown', function (ev) {
   if (mod && (ev.key === 's' || ev.key === 'S')) { ev.preventDefault(); quickSave(); return; }
   if (mod && (ev.key === 'o' || ev.key === 'O')) { ev.preventDefault(); openOpen(); return; }
   if (mod) return;
+  if ((ev.key === 'b' || ev.key === 'B') && mode === 'blocks' && sel && sel.kind === 'block') { toggleBypass(blockById(sel.id)); return; }
   if (ev.key === 'r' || ev.key === 'R') rotateSel();
   else if (ev.key === 'f' || ev.key === 'F') flipSel();
   else if (ev.key === 'Delete' || ev.key === 'Backspace') { ev.preventDefault(); deleteSel(); }
@@ -3615,7 +3660,8 @@ function renderKnobs() {
   groups.sort(function (a, b) { return a.idx - b.idx; });
   var h = '';
   groups.forEach(function (g) {
-    h += '<div class="kgrp">' + esc(g.name) + '</div>';
+    var gb = g.key !== '_' && blockById(g.key), canByp = gb && blkPassPorts(gb) && !(BLOCKS[gb.type] && BLOCKS[gb.type].io);
+    h += '<div class="kgrp">' + esc(g.name) + (canByp ? '<button class="kbyp' + (gb.bypass ? ' off' : '') + '" data-byp="' + gb.id + '" title="Click to ' + (gb.bypass ? 'switch this block back on' : 'make this block a passthrough') + '">' + (gb.bypass ? 'Passthrough' : 'On') + '</button>' : '') + '</div>';
     g.items.forEach(function (p) {
       var pr = p.props;
       if (CHIP_KNOBS[p.type]) {
@@ -4487,8 +4533,10 @@ function renderPanel() {
   if (!P) { el.style.display = 'none'; PANEL.key = ''; return; }
   // same selection and same set of controls: update the knobs in place (keeps focus, double-clicks and drags working)
   var key = (sel.kind + sel.id) + '|' + P.title + '|' + P.ctls.map(function (c) { return c.part.id + '.' + (c.prop || 'sw') + '.' + c.label; }).join(',');
+  var pb = sel.kind === 'block' && blockById(sel.id), pled = el.querySelector('.pled');
   if (key === PANEL.key && el.style.display !== 'none') {
     PANEL.ctls = P.ctls;
+    if (pled) pled.classList.toggle('off', !!(pb && pb.bypass));
     P.ctls.forEach(function (c, i) {
       if (c.kind === 'sw') { var b = el.querySelector('.psw[data-pi="' + i + '"]'); if (b) { b.classList.toggle('on', !!c.part.props.on); b.textContent = c.part.props.on ? 'ON' : 'OFF'; } }
       else updatePanelKnob(i);
@@ -4496,7 +4544,7 @@ function renderPanel() {
     return;
   }
   PANEL.key = key; PANEL.ctls = P.ctls;
-  var h = '<div class="ptop"><span class="pled"></span><span class="ptitle">' + esc(P.title) + '</span><span class="phint">drag · Shift = fine · scroll · double-click = default</span><button class="pclose" title="Close">✕</button></div><div class="pknobs">';
+  var h = '<div class="ptop"><span class="pled' + (pb && pb.bypass ? ' off' : '') + '"' + (pb && blkPassPorts(pb) && !(BLOCKS[pb.type] && BLOCKS[pb.type].io) ? ' data-byp="' + pb.id + '" title="Footswitch: click to turn this block on or make it a passthrough"' : '') + '></span><span class="ptitle">' + esc(P.title) + '</span><span class="phint">drag · Shift = fine · scroll · double-click = default</span><button class="pclose" title="Close">✕</button></div><div class="pknobs">';
   P.ctls.forEach(function (c, i) {
     if (c.kind === 'sw') { h += '<div class="pk"><button class="psw' + (c.part.props.on ? ' on' : '') + '" data-pi="' + i + '">' + (c.part.props.on ? 'ON' : 'OFF') + '</button><div class="plbl">' + esc(c.label) + '</div></div>'; return; }
     var v = ctlVal(c);
