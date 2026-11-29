@@ -1351,6 +1351,7 @@ $('selBar').addEventListener('click', function (ev) {
 });
 /*AMPS*/
 /*PANEL*/
+/*PRINT*/
 /*RTUI*/
 // ---------- phone layout: tabs, menu, mini transport, pinch zoom ----------
 document.body.dataset.tab = 'board';
@@ -1507,7 +1508,7 @@ if (saved) {
   } catch (e) { }
 }
 // expose for testing
-window.__pb = { get sim() { return sim; }, get circuit() { return circuit; }, play: play, setMode: setMode, get mode() { return mode; }, get rt() { return RT; }, ampTest: function (model, set, sig) {
+window.__pb = { get sim() { return sim; }, get circuit() { return circuit; }, play: play, setMode: setMode, get mode() { return mode; }, get rt() { return RT; }, printDoc: function (w) { $('printDoc').innerHTML = buildPrintDoc(w || { sch: 1, blk: 1, bom: 1 }); return $('printDoc').querySelectorAll('.psheet').length; }, ampTest: function (model, set, sig) {
     // render a signal through one amp model offline; returns loudness and harmonic distortion
     var A = Object.assign(ampDefaults(model), set || {}), x = sig === 'sine' ? null : makeInput();
     var n = x ? x.length : FS, oc = new OfflineAudioContext(2, n, FS), buf = oc.createBuffer(1, n, FS), d = buf.getChannelData(0);
