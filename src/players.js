@@ -141,6 +141,7 @@ $('playerSel').addEventListener('change', function () {
   if (F) { input.pickup = F.pickup; $('pickupSel').value = F.pickup; }
   renderPlayerInfo(); inputChanged();
   try { localStorage.setItem('pb-player', input.player); } catch (e) { }
+  if (PLAYERS[input.player]) loadPlayerRig(0);   // switching player also switches to their pedal chain (Undo brings yours back)
 });
 $('playerInfo').addEventListener('click', function (ev) {
   var b = ev.target.closest('button'); if (!b) return;
