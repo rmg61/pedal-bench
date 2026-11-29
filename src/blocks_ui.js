@@ -220,12 +220,12 @@ function renderBlocks() {
     h += '<rect x="' + b.x + '" y="' + b.y + '" width="' + s[0] + '" height="5" rx="2" fill="' + col + '" pointer-events="none"/>';
     var title = D.name;
     if (b.type === 'output') title = ampOf().model === 'none' ? 'Output (direct)' : 'Amp: ' + AMP_MODELS[ampOf().model].short;
-    h += '<text class="btitle" data-fit="' + (s[0] - 20 - (b.custom ? 52 : 0)) + '" x="' + (b.x + 10) + '" y="' + (b.y + 22) + '">' + esc(title) + '</text>';
-    if (b.custom) h += '<text class="bbadge" x="' + (b.x + s[0] - 8) + '" y="' + (b.y + 22) + '" text-anchor="end">EDITED</text>';
-    if (b.type === 'loose') h += '<text class="bsub" data-fit="' + (s[0] - 20) + '" x="' + (b.x + 10) + '" y="' + (b.y + 40) + '">' + blkParts(b).length + ' parts · edit in Schematic</text>';
+    h += '<text class="btitle" data-fit="' + (s[0] - 20) + '" x="' + (b.x + s[0] / 2) + '" y="' + (b.y + 22) + '" text-anchor="middle">' + esc(title) + '</text>';
+    if (b.custom) h += '<text class="bbadge" x="' + (b.x + 4) + '" y="' + (b.y - 6) + '">EDITED</text>';
+    if (b.type === 'loose') h += '<text class="bsub" data-fit="' + (s[0] - 20) + '" x="' + (b.x + s[0] / 2) + '" y="' + (b.y + 40) + '" text-anchor="middle">' + blkParts(b).length + ' parts · edit in Schematic</text>';
     if (b.opts && b.opts.diode && BLOCKS[b.type] && BLOCKS[b.type].diodes) {
       var dn = DIODE_CHOICES.filter(function (c) { return c[0] === b.opts.diode; })[0];
-      h += '<text class="bsub" data-fit="' + (s[0] - 20) + '" x="' + (b.x + 10) + '" y="' + (b.y + 36) + '">' + esc(dn ? dn[1] + ' diodes' : b.opts.diode) + '</text>';
+      h += '<text class="bsub" data-fit="' + (s[0] - 20) + '" x="' + (b.x + s[0] / 2) + '" y="' + (b.y + 36) + '" text-anchor="middle">' + esc(dn ? dn[1] + ' diodes' : b.opts.diode) + '</text>';
     }
     var ctr = blkControls(b);
     ctr.forEach(function (c, i) {
