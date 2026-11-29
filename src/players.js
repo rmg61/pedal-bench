@@ -65,6 +65,38 @@ var PLAYERS = {
     riff: { name: 'Hendrix feel · R&B chord fills in E (84 bpm)', bpm: 84, bars: 2, swing: 30, notes: [
       [2, 2, 0, 4, 0, 1], [3, 1, 0, 4, 0, 1], [4, 0, 0, 4, 0, 1], [4, 2, 4, 1], [3, 2, 5, 1], [3, 1, 6, 2], [5, 0, 8, 2], [4, 0, 8, 2], [4, 3, 10, 1], [4, 2, 11, 1], [3, 2, 12, 2], [2, 2, 14, 2],
       [2, 2, 16, 4, 0, 1], [3, 2, 16, 4, 0, 1], [4, 2, 16, 4, 0, 1], [4, 3, 20, 1], [4, 5, 21, 3], [3, 4, 24, 1], [3, 2, 25, 3], [1, 2, 28, 2], [0, 0, 30, 2]] }
+  },
+  prince: {
+    name: 'Prince',
+    feel: { pickup: 'bridge-sc', hardness: 0.8, pickPos: 0.13, finger: false, vib: { cents: 26, rate: 5.5, onset: 0.25 } },
+    about: 'Main guitar of the Purple Rain era: a Hohner “Mad Cat” Telecaster copy. Lead parts went through a Mesa/Boogie set clean, with the drive from a Boss DS-1 distortion pedal (the album also has flanger, octave and chorus pedals in places). Pickup choice here is ours: the Tele’s bridge single-coil.',
+    rigs: [{ name: '“Purple Rain” solo', amp: { model: 'twin', gain: 4, bass: 5, mid: 6, treble: 6, reverb: 2, master: 5 },
+      note: 'DS-1 → our Distortion block (same idea: hard clipping diodes to ground), Mesa/Boogie on its clean sound → our American Twin (there’s no Mesa clean model here).',
+      blocks: [['input', 0, 60], ['distortion', 170, 30, { VR1: 5, VRL: 6.5 }], ['output', 380, 60]], links: [[0, 1], [1, 2]] }],
+    riff: { name: 'Prince feel · slow singing lead in B♭ (66 bpm)', bpm: 66, bars: 2, swing: 0, notes: [
+      [5, 6, 0, 4, 0, 1], [4, 8, 4, 2], [4, 6, 6, 2], [3, 7, 8, 6], [3, 5, 14, 2], [4, 6, 16, 4, 0, 1], [5, 8, 20, 4], [5, 6, 24, 8]] }
+  },
+  srv: {
+    name: 'Stevie Ray Vaughan',
+    feel: { pickup: 'neck-sc', hardness: 0.95, pickPos: 0.16, finger: false, vib: { cents: 32, rate: 6, onset: 0.2 } },
+    about: 'Texas Flood was cut in three days with his “Number One” Strat, heavy strings tuned down a half step, two ’64 Fender Vibroverbs and Jackson Browne’s Dumble amp; the only pedal was an Ibanez Tube Screamer, usually set as a boost (drive low, level high). Pickup choice here is ours (neck); the app plays in standard tuning.',
+    rigs: [{ name: '“Texas Flood” (Tube Screamer as a boost)', amp: { model: 'twin', gain: 6, bass: 5, mid: 6, treble: 6, reverb: 2, master: 5 },
+      note: 'Tube Screamer → our Overdrive block (same soft-clipping op-amp idea) with Drive low and Level up, into our American Twin turned up as the stand-in for the Vibroverbs and the Dumble (neither is modelled).',
+      blocks: [['input', 0, 60], ['overdrive', 170, 30, { VR1: 1.5, VRL: 7 }], ['output', 380, 60]], links: [[0, 1], [1, 2]] }],
+    riff: { name: 'SRV feel · slow blues lick in E (62 bpm, shuffle)', bpm: 62, bars: 2, swing: 60, notes: [
+      [5, 12, 0, 2, 0, 1], [5, 15, 2, 1], [5, 12, 3, 1], [4, 15, 4, 2], [4, 12, 6, 2], [3, 14, 8, 2], [3, 12, 10, 2], [2, 14, 12, 4],
+      [3, 12, 16, 2, 0, 1], [4, 12, 16, 2, 0, 1], [3, 14, 18, 1], [3, 12, 19, 1], [2, 14, 20, 4, 0, 1], [0, 0, 24, 2, 1], [0, 0, 26, 2, 1], [0, 0, 28, 2, 1], [0, 0, 30, 2, 1]] }
+  },
+  clapton: {
+    name: 'Eric Clapton',
+    feel: { pickup: 'bridge-sc', hardness: 0.85, pickPos: 0.13, finger: false, vib: { cents: 24, rate: 5.5, onset: 0.25 } },
+    about: 'On the Layla album he played “Brownie”, a 1956 Stratocaster, mostly through a small 5-watt tweed Fender Champ; the engineer says all the solos went through the Champ with no effects. (Duane Allman’s slide parts were a Les Paul.) Pickup choice here is ours.',
+    rigs: [{ name: '“Layla” (Strat into a cranked Champ)', amp: { model: 'deluxe', gain: 8, bass: 5, mid: 6, treble: 6, reverb: 0, master: 5 },
+      note: 'No pedals. Our Clean American amp turned up near the top as the stand-in for the little tweed Champ (there’s no Champ model; both are small American tube amps, and the Champ was played cranked).',
+      blocks: [['input', 0, 60], ['output', 260, 60]], links: [[0, 1]] }],
+    riff: { name: 'Clapton feel · pentatonic run in A minor (116 bpm)', bpm: 116, bars: 2, swing: 0, notes: [
+      [5, 5, 0, 1], [5, 8, 1, 1], [4, 8, 2, 1], [4, 5, 3, 1], [3, 7, 4, 2, 0, 1], [3, 5, 6, 1], [2, 7, 7, 1], [2, 5, 8, 4],
+      [3, 5, 16, 2], [3, 7, 18, 2], [4, 5, 20, 2], [4, 8, 22, 2], [5, 5, 24, 8, 0, 1]] }
   }
 };
 var PLAYER_SOURCES = 'Sources: Guitar World, Premier Guitar, MusicRadar, Reverb, Gilmourish.com, Ground Guitar, Guitar Player and others (rig run-downs and interviews).';
