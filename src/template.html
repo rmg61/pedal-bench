@@ -277,6 +277,32 @@ details.more{margin-top:6px}details.more summary{cursor:pointer;color:var(--dim)
 @keyframes flashring{from{r:6px;opacity:1}to{r:40px;opacity:0}}
 @media (max-width:760px){#zoomCtl{top:54px}#connWarn{top:104px;font-size:12px}}
 #noteSel{width:100%;max-width:100%;min-width:0;text-overflow:ellipsis}
+.modal .box.rebox{width:min(1040px,97vw);max-width:none}
+.rehead{flex-wrap:wrap;gap:8px;align-items:center}.rehead label{display:flex;align-items:center;gap:5px;font-size:12px;color:var(--dim)}
+#reGrid{display:flex;margin:10px 0 6px;border:1px solid var(--line);border-radius:8px;background:#11181a;outline:none}
+#reGrid:focus{border-color:#4a8a72}
+#reLabels{flex:0 0 22px;padding-top:20px;font:700 12px var(--mono);color:var(--dim);text-align:center;border-right:1px solid var(--line)}
+#reScroll{flex:1;overflow-x:auto;overflow-y:hidden;position:relative;padding-bottom:4px}
+#reRuler{position:relative;height:20px}
+.rer{position:absolute;top:0;height:20px;line-height:20px;text-align:center;font:10px var(--mono);color:#56676c}
+.rer.beat{color:#9aa8ad}.rer.bar{color:var(--hl);font-weight:700;text-align:left;padding-left:4px;white-space:nowrap;width:auto!important}
+#riffDlg input[type=number]{background:#0f1316;color:var(--text);border:1px solid var(--line);border-radius:6px;padding:4px 6px;font-family:var(--mono)}
+#reCells{position:relative;cursor:crosshair;touch-action:pan-x}
+.restr{position:absolute;left:0;height:1px;background:#3b4a4e;pointer-events:none}
+.reline{position:absolute;top:0;bottom:0;width:1px;background:#1b2629;pointer-events:none}
+.reline.beat{background:#2c3b3f}.reline.bar{background:#58707a;width:2px}
+.renote{position:absolute;border-radius:5px;background:#e3974f;color:#1a1208;font:700 12px var(--mono);display:flex;align-items:center;padding-left:5px;gap:3px;overflow:hidden;white-space:nowrap;cursor:pointer;box-sizing:border-box;border:1px solid #ffbf80}
+.renote i{font-style:normal;font-size:8.5px;opacity:.75}
+.renote.pm{background:#8b6a4a;border-color:#b08a62;color:#fff3e4}
+.renote.acc{box-shadow:inset 0 -3px 0 #ff4d3d}
+.renote.sel{outline:2px solid var(--sel);outline-offset:1px;z-index:2}
+.recur{position:absolute;border:2px dashed var(--sel);border-radius:5px;box-sizing:border-box;pointer-events:none}
+#rePlayhead{position:absolute;top:0;bottom:0;width:2px;background:var(--hl);box-shadow:0 0 6px var(--hl);pointer-events:none;z-index:3}
+.retools{flex-wrap:wrap;gap:8px;align-items:center}
+.regrp{display:inline-flex;align-items:center;gap:4px;font-size:12px;color:var(--dim)}
+.regrp b{min-width:58px;text-align:center;color:var(--hl);font-size:13px}
+.retools button.tog.on,#rePlay.on{background:#2a4a3e;color:#dff5ea;border-color:#4a8a72}
+.note.err{color:var(--err)}
 #toast{position:absolute;left:50%;top:52px;transform:translateX(-50%);max-width:80%;background:#1d2430;border:1px solid #3a4a62;color:#dfe8f5;padding:8px 14px;border-radius:8px;font-size:13px;line-height:1.5;box-shadow:0 8px 24px rgba(0,0,0,.5);z-index:7;opacity:0;pointer-events:none;transition:opacity .25s}
 #toast.show{opacity:1}
 #pedalPanel{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);display:none;z-index:7;max-width:calc(100% - 24px);
@@ -417,7 +443,7 @@ details.more{margin-top:6px}details.more summary{cursor:pointer;color:var(--dim)
       <h3>Play</h3>
       <div class="row"><div class="seg" id="modeSeg"><button data-m="note" class="on">Note</button><button data-m="chord">Chord</button><button data-m="riff" title="Short loops: chugs, licks, arpeggios, stabs">Riff</button><button data-m="rec" title="Use your own clean guitar recording">File</button><button data-m="live" title="Plug in your guitar (audio interface or mic) and play through the pedal">Live</button></div></div>
       <div class="row liveOnly" style="display:none"><div class="note">Plays your guitar through the pedal in real time. Use an audio interface (or the mic) and headphones. Turn knobs while you play.</div></div>
-      <div class="row synthOnly"><select id="noteSel" style="flex:1"></select></div>
+      <div class="row synthOnly"><select id="noteSel" style="flex:1"></select><button id="riffEditBtn" class="mini" style="display:none;white-space:nowrap">✎ New</button></div>
       <div class="row synthOnly"><label>Pickup</label><select id="pickupSel" style="flex:1"><option value="bridge-hb">Bridge humbucker</option><option value="neck-hb">Neck humbucker</option><option value="bridge-sc">Bridge single-coil</option><option value="neck-sc">Neck single-coil</option></select></div>
       <div class="row synthOnly"><label>Picking</label><div class="seg" id="pickSeg"><button data-h="soft">Soft</button><button data-h="med" class="on">Medium</button><button data-h="hard">Hard</button></div></div>
       <div class="recOnly" style="display:none">
@@ -451,6 +477,24 @@ details.more{margin-top:6px}details.more summary{cursor:pointer;color:var(--dim)
   <label class="chk" style="display:flex;margin:6px 0"><input type="checkbox" id="prBom" checked> Parts list</label>
   <p class="note" id="printMsg" style="min-height:1.2em"></p>
   <div class="row" style="gap:8px;justify-content:flex-end;flex-wrap:wrap"><button id="printDown" title="Saves a page you can open in any browser and print (use this if Print does nothing here)">Download printable page</button><button id="printClose">Cancel</button><button class="primary" id="printGo">Print</button></div>
+</div></div>
+<div id="riffDlg" class="modal"><div class="box rebox">
+  <h2>Riff editor</h2>
+  <div class="row rehead"><select id="reList" title="Your riffs"></select><input type="text" id="reName" maxlength="60" placeholder="Riff name" style="flex:1;min-width:120px;font-family:inherit">
+    <label>Tempo <input type="number" id="reBpm" min="30" max="300" step="1" style="width:62px"> bpm</label>
+    <label>Bars <select id="reBars"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option></select></label>
+    <label>Swing <input type="range" id="reSwing" min="0" max="100" step="5" style="width:90px"> <span id="reSwingV" class="mono">0%</span></label></div>
+  <div id="reGrid" tabindex="0"><div id="reLabels"></div><div id="reScroll"><div id="reRuler"></div><div id="reCells"></div></div></div>
+  <div class="row retools" id="reToolbar">
+    <span class="regrp">Fret <button id="reFretDn">−</button><b id="reFret" class="mono">0</b><button id="reFretUp">+</button></span>
+    <span class="regrp">Length <button id="reLenDn">−</button><b id="reLen" class="mono">1/8</b><button id="reLenUp">+</button></span>
+    <button id="rePM" class="tog" title="Palm mute (M)">PM</button><button id="reAcc" class="tog" title="Accent: pick harder (A)">&gt; Accent</button>
+    <button id="reNoteDel" title="Delete the selected note (Delete key)">✕ Note</button><button id="reClear" title="Remove every note">Clear all</button>
+  </div>
+  <p class="note" id="reSelInfo"></p>
+  <p class="note" style="margin-top:0">Keys: type a fret number · arrows move · <b>M</b> palm mute · <b>A</b> accent · <b>+ / −</b> length · <b>Delete</b> · <b>Space</b> play. Standard tuning (E A D G B e).</p>
+  <p class="note" id="reMsg" style="min-height:1.2em"></p>
+  <div class="row" style="gap:8px;justify-content:flex-end;flex-wrap:wrap"><button id="reDel" style="margin-right:auto">Delete riff</button><button id="rePlay">▶ Play clean</button><button id="reCancel">Cancel</button><button id="reSave" class="primary">Save &amp; use</button></div>
 </div></div>
 <div id="saveDlg" class="modal"><div class="box">
   <h2>Save design</h2>

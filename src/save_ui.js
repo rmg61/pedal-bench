@@ -7,7 +7,7 @@ var LIBKEY = 'pedalbench.designs';
 
 function markDirty() { current.dirty = true; showDocName(); }
 function showDocName() { var e = $('docName'); e.textContent = current.name; e.classList.toggle('dirty', current.dirty); e.title = current.dirty ? 'Unsaved changes' : 'Saved'; }
-function designPayload() { return JSON.stringify({ app: 'pedal-bench', version: 2, supply: supply, circuit: circuit }); }
+function designPayload() { return JSON.stringify({ app: 'pedal-bench', version: 2, supply: supply, circuit: circuit, riffs: userRiffs() }); }
 function summary(c) { var n = (c.blocks || []).filter(function (b) { return b.type !== 'loose'; }).length; return n ? n + ' blocks' : (c.parts || []).length + ' parts'; }
 
 (function initLib() {
@@ -145,6 +145,7 @@ function loadDesignText(text, id, name) {
   if (!c.parts || !c.wires || !c.parts.every(function (p) { return PINDEF[p.type] && p.id && p.props; })) throw new Error('bad');
   pushUndo(); if (o.supply) { supply = +o.supply; $('supplySel').value = String(supply); }
   loadCircuit(c, true);
+  var nr = mergeRiffs(o.riffs); if (nr) setTimeout(function () { toast(nr + ' riff' + (nr > 1 ? 's' : '') + ' from this design added under Riff.'); }, 600);
   if (mode === 'blocks') fitView();
   current.id = id || null; current.name = name || 'Untitled design'; current.dirty = false; showDocName(); persist();
 }

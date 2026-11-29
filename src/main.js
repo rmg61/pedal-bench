@@ -1010,6 +1010,7 @@ function riffEvents(rf) {
   return ev;
 }
 function renderRiff(name, opt) {
+  if (RIFFS[name] && RIFFS[name].user) return renderGridRiff(RIFFS[name].data, opt);
   var rf = RIFFS[name] || RIFFS[RIFF_NAMES[0]], e8 = 60 / rf.bpm / 2, steps = rf.seq ? rf.seq.length : rf.notes.length;
   var total = Math.round(steps * e8 * FS), out = new Float32Array(total), ev = riffEvents(rf);
   ev.forEach(function (e, k) {
@@ -1393,6 +1394,7 @@ $('selBar').addEventListener('click', function (ev) {
 /*PANEL*/
 /*PRINT*/
 /*RTUI*/
+/*RIFFED*/
 // ---------- phone layout: tabs, menu, mini transport, pinch zoom ----------
 document.body.dataset.tab = 'board';
 function setTab(tb) {
