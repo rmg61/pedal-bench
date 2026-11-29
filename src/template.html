@@ -22,7 +22,7 @@ button:disabled{opacity:.45;cursor:default}
 select,input[type=text]{background:#12141a;border:1px solid var(--line);border-radius:6px;padding:4px 8px}
 input[type=text]{font-family:var(--mono)}
 input[type=range]{accent-color:var(--accent);width:100%}
-#app{display:grid;height:100vh;grid-template-columns:minmax(0,1fr) 300px;grid-template-rows:50px minmax(0,1fr) auto auto}
+#app{display:grid;height:100vh;grid-template-columns:minmax(0,1fr) var(--sideW,300px);grid-template-rows:50px minmax(0,1fr) auto auto}
 header{grid-column:1/3;display:flex;align-items:center;gap:8px;padding:0 12px;background:#101216;border-bottom:1px solid var(--line)}
 .brand{display:flex;align-items:center;gap:9px;font-weight:800;letter-spacing:.14em;font-size:14px;margin-right:10px}
 .brand .led{width:10px;height:10px;border-radius:50%;background:#ff3b2f;box-shadow:0 0 8px #ff3b2f,0 0 2px #fff inset}
@@ -130,8 +130,8 @@ button.mini{padding:2px 9px;font-size:11px;letter-spacing:0;text-transform:none;
 #zoomCtl button{padding:3px 9px;background:rgba(20,30,26,.9)}
 #restoreBar{position:absolute;left:50%;top:10px;transform:translateX(-50%);background:#1d2a25;border:1px solid #2f4a40;border-radius:8px;padding:6px 8px 6px 12px;display:none;align-items:center;gap:8px;font-size:12px}
 /* scope */
-#scopeWrap{grid-row:4;grid-column:1;background:#0d0f12;border-top:1px solid var(--line);display:flex;flex-direction:column;min-width:0}
-#scope{height:150px}
+#scopeWrap{position:relative;grid-row:4;grid-column:1;background:#0d0f12;border-top:1px solid var(--line);display:flex;flex-direction:column;min-width:0}
+#scope{height:var(--scopeH,150px)}
 #app.noscope #scope{display:none}
 #scopeBar{display:flex;align-items:center;gap:10px;padding:6px 10px;border-bottom:1px solid #1d2027;font-size:12px;color:var(--dim)}
 #scopeBar b{color:var(--text);letter-spacing:.1em;font-size:11px}
@@ -307,6 +307,14 @@ details.more{margin-top:6px}details.more summary{cursor:pointer;color:var(--dim)
 .regrp b{min-width:58px;text-align:center;color:var(--hl);font-size:13px}
 .retools button.tog.on,#rePlay.on{background:#2a4a3e;color:#dff5ea;border-color:#4a8a72}
 .note.err{color:var(--err)}
+#sideSplit,#scopeSplit{position:absolute;z-index:8;touch-action:none}
+#sideSplit{top:0;bottom:0;right:0;width:7px;cursor:col-resize}
+#scopeSplit{left:0;right:0;top:-4px;height:8px;cursor:row-resize}
+#sideSplit::after,#scopeSplit::after{content:'';position:absolute;background:var(--sel);opacity:0;transition:opacity .15s}
+#sideSplit::after{top:0;bottom:0;right:0;width:2px}#scopeSplit::after{left:0;right:0;top:3px;height:2px}
+#sideSplit:hover::after,#scopeSplit:hover::after,#sideSplit.on::after,#scopeSplit.on::after{opacity:.8}
+body.resizing{user-select:none}body.resizing *{cursor:inherit!important}
+@media (max-width:760px){#sideSplit,#scopeSplit{display:none}}
 #toast{position:absolute;left:50%;top:52px;transform:translateX(-50%);max-width:80%;background:#1d2430;border:1px solid #3a4a62;color:#dfe8f5;padding:8px 14px;border-radius:8px;font-size:13px;line-height:1.5;box-shadow:0 8px 24px rgba(0,0,0,.5);z-index:7;opacity:0;pointer-events:none;transition:opacity .25s}
 #toast.show{opacity:1}
 #pedalPanel{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);display:none;z-index:7;max-width:calc(100% - 24px);
@@ -423,12 +431,12 @@ details.more{margin-top:6px}details.more summary{cursor:pointer;color:var(--dim)
     <div class="seg modesw" id="modeSw" title="Switch between building blocks and the real schematic"><button data-mode="blocks" class="on">▦ Blocks</button><button data-mode="schematic">⏚ Schematic</button></div>
     <div id="zoomCtl"><button id="zIn" title="Zoom in">+</button><button id="zOut" title="Zoom out">−</button><button id="zFit" title="Fit circuit">Fit</button><button id="gridBtn" class="tog" title="Show or hide the grid">▦ Grid</button><button id="snapBtn" class="tog" title="Snap blocks to the grid when you move them">⌗ Snap</button></div><button id="connWarn" title="Click to show the next one"></button>
     <div id="restoreBar"><span>Your last design was saved in this browser.</span><button id="restoreBtn">Restore it</button><button id="restoreX">✕</button></div>
-    <div id="selBar"></div><div id="pedalPanel"></div><div id="toast"></div><input id="kedit" type="text" inputmode="decimal" spellcheck="false">
+    <div id="sideSplit" title="Drag to resize the side panel · double-click to reset"></div><div id="selBar"></div><div id="pedalPanel"></div><div id="toast"></div><input id="kedit" type="text" inputmode="decimal" spellcheck="false">
     <div id="hint">Drag parts up from the parts box below (scroll it sideways for more). Drag from a pin to another pin to wire them. <b>Change a value:</b> click a part and type in the box above it (or double-click the part). <b>Delete:</b> click a part or wire and press ✕ Delete (or the Delete key), or drag a part back onto the parts box. <b>Move a wire:</b> drag it sideways (double-click to reset). <b>R</b> rotate · <b>F</b> flip · <b>Space</b> play</div>
     <div id="tip"></div>
   </section>
 
-  <section id="scopeWrap">
+  <section id="scopeWrap"><div id="scopeSplit" title="Drag to resize the scope · double-click to reset"></div>
     <div id="scopeBar">
       <b>SCOPE</b>
       <span class="key"><i style="background:var(--in)"></i>Input</span>

@@ -1244,6 +1244,30 @@ try { if (localStorage.getItem('pedalbench.noscope')) { $('app').classList.add('
 $('bin').addEventListener('wheel', function (ev) { if (Math.abs(ev.deltaY) > Math.abs(ev.deltaX)) { this.scrollLeft += ev.deltaY; ev.preventDefault(); } }, { passive: false });
 $('posSl').addEventListener('input', function () { $('posTxt').textContent = this.value + ' ms'; drawScope(); });
 $('probeClear').addEventListener('click', function () { probe = null; render(); drawScope(); });
+// ---------- resizable panels: drag the edge between the board and the side panel, or the top of the scope
+(function () {
+  var app = $('app');
+  function setSide(w) { w = Math.max(240, Math.min(Math.round(window.innerWidth * 0.6), Math.round(w))); app.style.setProperty('--sideW', w + 'px'); return w; }
+  function setScope(h) { h = Math.max(60, Math.min(Math.round(window.innerHeight * 0.6), Math.round(h))); app.style.setProperty('--scopeH', h + 'px'); return h; }
+  try { var sw = +localStorage.getItem('pb-sideW'), sh = +localStorage.getItem('pb-scopeH'); if (sw) setSide(sw); if (sh) setScope(sh); } catch (e) { }
+  function drag(el, onMove, key, getVal, def, setter) {
+    el.addEventListener('pointerdown', function (ev) {
+      ev.preventDefault(); el.setPointerCapture(ev.pointerId); el.classList.add('on');
+      document.body.classList.add('resizing'); document.body.style.cursor = getComputedStyle(el).cursor;
+      var sx = ev.clientX, sy = ev.clientY, v0 = getVal(), v = v0;
+      function mv(e) { v = onMove(v0, e.clientX - sx, e.clientY - sy); drawScope(); placeSelBar(); }
+      function up() {
+        el.releasePointerCapture(ev.pointerId); el.classList.remove('on'); document.body.classList.remove('resizing'); document.body.style.cursor = '';
+        el.removeEventListener('pointermove', mv); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up);
+        try { localStorage.setItem(key, v); } catch (e) { } drawScope(); render();
+      }
+      el.addEventListener('pointermove', mv); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+    });
+    el.addEventListener('dblclick', function () { setter(def); try { localStorage.removeItem(key); } catch (e) { } drawScope(); render(); });
+  }
+  drag($('sideSplit'), function (v0, dx) { return setSide(v0 - dx); }, 'pb-sideW', function () { return $('side').getBoundingClientRect().width; }, 300, setSide);
+  drag($('scopeSplit'), function (v0, dx, dy) { return setScope(v0 - dy); }, 'pb-scopeH', function () { return $('scope').getBoundingClientRect().height; }, 150, setScope);
+})();
 var rsT; window.addEventListener('resize', function () { drawScope(); clearTimeout(rsT); rsT = setTimeout(fitView, 200); });
 
 // ---------- audio ----------
