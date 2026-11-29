@@ -62,6 +62,16 @@ function blkOpenPorts() {
   });
   return out;
 }
+// Shrink any block text that is wider than the room it has (data-fit = max width in board units)
+function fitBlockText(root) {
+  [].forEach.call(root.querySelectorAll('text[data-fit]'), function (t) {
+    var max = +t.getAttribute('data-fit'); if (!(max > 0)) return;
+    var w; try { w = t.getComputedTextLength(); } catch (e) { return; }
+    if (!(w > max)) return;
+    var fs = parseFloat(getComputedStyle(t).fontSize) || 12;
+    t.style.fontSize = Math.max(5, fs * max / w * 0.98).toFixed(2) + 'px';
+  });
+}
 function blkOfPin(key) { var p = partById(key.split(':')[0]); return p && p.blk ? blockById(p.blk) : null; }
 
 // Bring block bookkeeping up to date after schematic edits
@@ -210,27 +220,27 @@ function renderBlocks() {
     h += '<rect x="' + b.x + '" y="' + b.y + '" width="' + s[0] + '" height="5" rx="2" fill="' + col + '" pointer-events="none"/>';
     var title = D.name;
     if (b.type === 'output') title = ampOf().model === 'none' ? 'Output (direct)' : 'Amp: ' + AMP_MODELS[ampOf().model].short;
-    h += '<text class="btitle" x="' + (b.x + 10) + '" y="' + (b.y + 22) + '">' + esc(title) + '</text>';
+    h += '<text class="btitle" data-fit="' + (s[0] - 20 - (b.custom ? 52 : 0)) + '" x="' + (b.x + 10) + '" y="' + (b.y + 22) + '">' + esc(title) + '</text>';
     if (b.custom) h += '<text class="bbadge" x="' + (b.x + s[0] - 8) + '" y="' + (b.y + 22) + '" text-anchor="end">EDITED</text>';
-    if (b.type === 'loose') h += '<text class="bsub" x="' + (b.x + 10) + '" y="' + (b.y + 40) + '">' + blkParts(b).length + ' parts · edit in Schematic</text>';
+    if (b.type === 'loose') h += '<text class="bsub" data-fit="' + (s[0] - 20) + '" x="' + (b.x + 10) + '" y="' + (b.y + 40) + '">' + blkParts(b).length + ' parts · edit in Schematic</text>';
     if (b.opts && b.opts.diode && BLOCKS[b.type] && BLOCKS[b.type].diodes) {
       var dn = DIODE_CHOICES.filter(function (c) { return c[0] === b.opts.diode; })[0];
-      h += '<text class="bsub" x="' + (b.x + 10) + '" y="' + (b.y + 36) + '">' + esc(dn ? dn[1] + ' diodes' : b.opts.diode) + '</text>';
+      h += '<text class="bsub" data-fit="' + (s[0] - 20) + '" x="' + (b.x + 10) + '" y="' + (b.y + 36) + '">' + esc(dn ? dn[1] + ' diodes' : b.opts.diode) + '</text>';
     }
     var ctr = blkControls(b);
     ctr.forEach(function (c, i) {
-      var cx = b.x + s[0] * (i + 1) / (ctr.length + 1), cy = b.y + 62;
+      var cx = b.x + s[0] * (i + 1) / (ctr.length + 1), cy = b.y + 62, fw = Math.min(s[0] / (ctr.length + 1) - 4, 2 * Math.min(cx - b.x, b.x + s[0] - cx) - 8);
       if (c.kind === 'pot') {
         var pos = c.part.props[c.prop] == null ? 5 : c.part.props[c.prop], ang = (-135 + 27 * pos) * Math.PI / 180;
         h += '<line class="bdet" x1="' + cx + '" y1="' + (cy - 17) + '" x2="' + cx + '" y2="' + (cy - 14) + '"/>';
         h += '<circle class="bknob' + (pos === 5 ? ' atdet' : '') + '" data-knob="' + c.part.id + '" data-prop="' + c.prop + '" cx="' + cx + '" cy="' + cy + '" r="13"><title>Drag up/down to turn · clicks in at the middle (5)</title></circle>';
         h += '<line class="bknobptr" x1="' + cx + '" y1="' + cy + '" x2="' + (cx + 11 * Math.sin(ang)) + '" y2="' + (cy - 11 * Math.cos(ang)) + '"/>';
-        h += '<text class="bklbl" x="' + cx + '" y="' + (cy + 26) + '" text-anchor="middle">' + esc(c.label) + '</text><text class="bkval edit" data-kedit="' + c.part.id + '|' + c.prop + '" x="' + cx + '" y="' + (cy + 38) + '" text-anchor="middle">' + (c.prop === 'pos' ? (+pos).toFixed(1) : knobText(c.part.type, c.prop, pos)) + '<title>Click to type a value</title></text>';
+        h += '<text class="bklbl" data-fit="' + fw + '" x="' + cx + '" y="' + (cy + 26) + '" text-anchor="middle">' + esc(c.label) + '</text><text class="bkval edit" data-kedit="' + c.part.id + '|' + c.prop + '" x="' + cx + '" y="' + (cy + 38) + '" text-anchor="middle">' + (c.prop === 'pos' ? (+pos).toFixed(1) : knobText(c.part.type, c.prop, pos)) + '<title>Click to type a value</title></text>';
       } else {
         var on = !!c.part.props.on;
         h += '<rect class="bsw' + (on ? ' on' : '') + '" data-sw="' + c.part.id + '" x="' + (cx - 16) + '" y="' + (cy - 9) + '" width="32" height="18" rx="9"/>';
         h += '<circle cx="' + (cx + (on ? 7 : -7)) + '" cy="' + cy + '" r="6" fill="#eee" pointer-events="none"/>';
-        h += '<text class="bklbl" x="' + cx + '" y="' + (cy + 26) + '" text-anchor="middle">' + esc(c.label) + '</text><text class="bkval" x="' + cx + '" y="' + (cy + 38) + '" text-anchor="middle">' + (on ? 'on' : 'off') + '</text>';
+        h += '<text class="bklbl" data-fit="' + fw + '" x="' + cx + '" y="' + (cy + 26) + '" text-anchor="middle">' + esc(c.label) + '</text><text class="bkval" x="' + cx + '" y="' + (cy + 38) + '" text-anchor="middle">' + (on ? 'on' : 'off') + '</text>';
       }
     });
     blkPorts(b).forEach(function (pt) {
@@ -244,6 +254,7 @@ function renderBlocks() {
     h += '</g>';
   });
   $('blocksG').innerHTML = h;
+  fitBlockText($('blocksG'));
 }
 
 // ---------- interaction ----------
