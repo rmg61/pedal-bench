@@ -555,6 +555,8 @@ var BLOCK_PRESETS = {
   delaymix: { name: 'Blocks: Buffered overdrive + delay', blocks: [['input', 0, 160], ['inbuf', 160, 150], ['overdrive', 370, 150, { VRL: 5.2 }], ['delay', 580, 150], ['outamp', 790, 150], ['output', 1000, 160]], links: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5]] },
   parallel: { name: 'Blocks: Mixer (clean, fuzz, delay)', blocks: [['input', 0, 200], ['inbuf', 160, 190], ['fuzz', 380, 20], ['delay', 380, 360], ['mixer', 600, 170], ['output', 920, 230]], links: [[0, 1], [1, 2], [1, 3], [1, 4, 'inA'], [2, 4, 'inB'], [3, 4, 'inC'], [4, 5]] },
   phaser: { name: 'Blocks: Small Stone–style phaser', blocks: [['input', 0, 60], ['inbuf', 160, 50], ['phaser', 370, 50], ['volume', 580, 50, { VR1: 10 }], ['output', 790, 60]], links: [[0, 1], [1, 2], [2, 3], [3, 4]] },
+  tonebender: { name: 'Blocks: Tone Bender Mk II–style fuzz', blocks: [['input', 0, 60], ['tonebender', 160, 30, { VR2: 2.2 }], ['output', 400, 60]], links: [[0, 1], [1, 2]] },
+  opmuff: { name: 'Blocks: Op-amp Big Muff–style fuzz', blocks: [['input', 0, 60], ['opmuff', 160, 30, { VR3: 3.2 }], ['output', 400, 60]], links: [[0, 1], [1, 2]] },
   gatefuzz: { name: 'Blocks: Noise gate + fuzz (turn on Hum & hiss)', blocks: [['input', 0, 60], ['gate', 160, 30], ['fuzz', 370, 30, { VR2: 2.3 }], ['output', 580, 60]], links: [[0, 1], [1, 2], [2, 3]] },
   chorus: { name: 'Blocks: Chorus (CE-2 style)', blocks: [['input', 0, 60], ['inbuf', 160, 50], ['chorus', 370, 50], ['output', 580, 60]], links: [[0, 1], [1, 2], [2, 3]] },
   whammy: { name: 'Blocks: Whammy-style octave (play the Lick riff, sweep Position)', blocks: [['input', 0, 60], ['inbuf', 160, 50], ['pitch', 370, 50], ['output', 580, 60]], links: [[0, 1], [1, 2], [2, 3]] },
