@@ -146,7 +146,7 @@ var undoStack = [], redoStack = [];
 var supply = 9;
 var showBias = false;
 var sim = { result: null, nl: null, busy: false, sig: '', dirty: true };
-var input = { mode: 'note', note: 45, chord: 'E major', riff: 'Chug · palm-muted E5 (110 bpm)', level: 0.2, pickup: 'bridge-hb', pick: 'med' };
+var input = { mode: 'note', note: 45, chord: 'E major', riff: 'Chug · palm-muted E5 (110 bpm)', player: '', level: 0.2, pickup: 'bridge-hb', pick: 'med' };
 var inputSig = null, inputKey = '';
 
 function snapshot() { return JSON.stringify({ c: circuit, n: nextId }); }
@@ -1010,12 +1010,12 @@ function riffEvents(rf) {
   return ev;
 }
 function renderRiff(name, opt) {
-  if (RIFFS[name] && RIFFS[name].user) return renderGridRiff(RIFFS[name].data, opt);
+  if (RIFFS[name] && (RIFFS[name].user || RIFFS[name].grid)) return renderGridRiff(RIFFS[name].data, opt);
   var rf = RIFFS[name] || RIFFS[RIFF_NAMES[0]], e8 = 60 / rf.bpm / 2, steps = rf.seq ? rf.seq.length : rf.notes.length;
   var total = Math.round(steps * e8 * FS), out = new Float32Array(total), ev = riffEvents(rf);
   ev.forEach(function (e, k) {
     var holdS = e.len * e8, dur = Math.min(holdS + 0.06, 3.5);
-    var s = GTR.render(e.notes, { level: opt.level * e.acc, hardness: opt.hardness, pickPos: opt.pickPos, pickup: opt.pickup, dur: Math.max(dur, 0.2), seed: 11 + k * 7 });
+    var s = GTR.render(e.notes, { level: opt.level * e.acc, hardness: opt.hardness, pickPos: opt.pickPos, pickup: opt.pickup, finger: opt.finger, vib: e.len >= 2 ? opt.vib : null, dur: Math.max(dur, 0.2), seed: 11 + k * 7 });
     var st = Math.round(e.at * e8 * FS), hold = Math.round(holdS * FS), rel = Math.round(0.025 * FS), lp = 0;
     var al = 1 - Math.exp(-2 * Math.PI * 1100 / FS), tau = 0.07 * FS;
     for (var i = 0; i < s.length && i < hold + rel; i++) {
@@ -1030,19 +1030,19 @@ function midiName(m) { return NOTE_NAMES[m % 12] + (Math.floor(m / 12) - 1); }
 var PICK = { soft: { hardness: 0.2, pickPos: 0.2 }, med: { hardness: 0.55, pickPos: 0.15 }, hard: { hardness: 0.9, pickPos: 0.12 } };
 var rec = null; // {data: Float32Array (peak 1), name}
 function makeInput() {
-  var key = input.mode + '|' + (input.mode === 'note' ? input.note : input.mode === 'chord' ? input.chord : input.mode === 'riff' ? input.riff : (rec ? rec.name + rec.data.length : 'none')) + '|' + input.level + '|' + input.pickup + '|' + input.pick + '|' + $('noiseChk').checked;
+  var key = input.mode + '|' + (input.mode === 'note' ? input.note : input.mode === 'chord' ? input.chord : input.mode === 'riff' ? input.riff : (rec ? rec.name + rec.data.length : 'none')) + '|' + input.level + '|' + input.pickup + '|' + input.pick + '|' + (input.player || '') + '|' + $('noiseChk').checked;
   if (key === inputKey && inputSig) return inputSig;
   var f;
   if (input.mode === 'rec') {
     if (rec) { f = new Float32Array(rec.data.length); for (var i = 0; i < f.length; i++) f[i] = rec.data[i] * input.level; }
     else f = new Float32Array(Math.round(FS * 0.5));
   } else if (input.mode === 'riff' || input.mode === 'live') {
-    var pr = PICK[input.pick] || PICK.med;
-    f = renderRiff(input.riff, { level: input.level, hardness: pr.hardness, pickPos: pr.pickPos, pickup: input.pickup });
+    var pr = pickOpts();
+    f = renderRiff(input.riff, { level: input.level, hardness: pr.hardness, pickPos: pr.pickPos, pickup: input.pickup, finger: pr.finger, vib: pr.vib });
   } else {
     var notes = input.mode === 'note' ? [input.note] : CHORDS[input.chord];
-    var pk = PICK[input.pick] || PICK.med;
-    f = GTR.render(notes, { level: input.level, hardness: pk.hardness, pickPos: pk.pickPos, pickup: input.pickup, dur: DUR, seed: 3 + notes.length });
+    var pk = pickOpts();
+    f = GTR.render(notes, { level: input.level, hardness: pk.hardness, pickPos: pk.pickPos, pickup: input.pickup, finger: pk.finger, vib: notes.length === 1 ? pk.vib : null, dur: DUR, seed: 3 + notes.length });
   }
   if ($('noiseChk').checked) f = addPickupNoise(f);
   inputSig = f; inputKey = key;
@@ -1395,6 +1395,7 @@ $('selBar').addEventListener('click', function (ev) {
 /*PRINT*/
 /*RTUI*/
 /*RIFFED*/
+/*PLAYERS*/
 // ---------- phone layout: tabs, menu, mini transport, pinch zoom ----------
 document.body.dataset.tab = 'board';
 function setTab(tb) {
@@ -1472,6 +1473,7 @@ $('modeSeg').addEventListener('click', function (ev) {
   Array.prototype.forEach.call(this.children, function (x) { x.classList.toggle('on', x === b); });
   var isRec = input.mode === 'rec', isLive = input.mode === 'live';
   document.querySelectorAll('.synthOnly').forEach(function (e) { e.style.display = isRec || isLive ? 'none' : ''; });
+  if (!isRec && !isLive && typeof renderPlayerInfo === 'function') renderPlayerInfo();
   document.querySelector('.recOnly').style.display = isRec ? '' : 'none';
   document.querySelector('.liveOnly').style.display = isLive ? '' : 'none';
   $('loopRow').style.display = isLive ? 'none' : '';

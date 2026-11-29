@@ -276,6 +276,10 @@ details.more{margin-top:6px}details.more summary{cursor:pointer;color:var(--dim)
 @keyframes openpulse{50%{stroke:#ffe0a8;stroke-width:5}}
 @keyframes flashring{from{r:6px;opacity:1}to{r:40px;opacity:0}}
 @media (max-width:760px){#zoomCtl{top:54px}#connWarn{top:104px;font-size:12px}}
+#playerInfo{margin:2px 0 8px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:#151b1e;font-size:12px;line-height:1.45}
+#playerInfo .prow{display:flex;flex-wrap:wrap;gap:6px;margin:7px 0 5px}
+#playerInfo .prow button{white-space:normal;text-align:left}
+#playerInfo .pnote{color:var(--dim);font-size:11px}
 #noteSel{width:100%;max-width:100%;min-width:0;text-overflow:ellipsis}
 .modal .box.rebox{width:min(1040px,97vw);max-width:none}
 .rehead{flex-wrap:wrap;gap:8px;align-items:center}.rehead label{display:flex;align-items:center;gap:5px;font-size:12px;color:var(--dim)}
@@ -444,6 +448,8 @@ details.more{margin-top:6px}details.more summary{cursor:pointer;color:var(--dim)
       <div class="row"><div class="seg" id="modeSeg"><button data-m="note" class="on">Note</button><button data-m="chord">Chord</button><button data-m="riff" title="Short loops: chugs, licks, arpeggios, stabs">Riff</button><button data-m="rec" title="Use your own clean guitar recording">File</button><button data-m="live" title="Plug in your guitar (audio interface or mic) and play through the pedal">Live</button></div></div>
       <div class="row liveOnly" style="display:none"><div class="note">Plays your guitar through the pedal in real time. Use an audio interface (or the mic) and headphones. Turn knobs while you play.</div></div>
       <div class="row synthOnly"><select id="noteSel" style="flex:1"></select><button id="riffEditBtn" class="mini" style="display:none;white-space:nowrap">✎ New</button></div>
+      <div class="row synthOnly"><label>Player</label><select id="playerSel" style="flex:1" title="Play the virtual guitar in a player’s style"></select></div>
+      <div id="playerInfo" class="synthOnly" style="display:none"></div>
       <div class="row synthOnly"><label>Pickup</label><select id="pickupSel" style="flex:1"><option value="bridge-hb">Bridge humbucker</option><option value="neck-hb">Neck humbucker</option><option value="bridge-sc">Bridge single-coil</option><option value="neck-sc">Neck single-coil</option></select></div>
       <div class="row synthOnly"><label>Picking</label><div class="seg" id="pickSeg"><button data-h="soft">Soft</button><button data-h="med" class="on">Medium</button><button data-h="hard">Hard</button></div></div>
       <div class="recOnly" style="display:none">

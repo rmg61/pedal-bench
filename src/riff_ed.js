@@ -40,7 +40,7 @@ function renderGridRiff(r, opt) {
   Object.keys(groups).forEach(function (key, k) {
     var e = groups[key], holdS = (e.pm ? Math.min(e.len, 2) * 0.85 : e.len * 0.97) * e16, dur = Math.min(holdS + 0.06, 4);
     var lvl = opt.level * (e.acc ? 1.25 : e.pm ? 0.75 : 0.9);
-    var s = GTR.render(e.notes, { level: lvl, hardness: Math.min(1, opt.hardness + (e.acc ? 0.25 : 0)), pickPos: opt.pickPos, pickup: opt.pickup, dur: Math.max(dur, 0.2), seed: 11 + k * 7 });
+    var s = GTR.render(e.notes, { level: lvl, hardness: Math.min(1, opt.hardness + (e.acc ? 0.25 : 0)), pickPos: opt.pickPos, pickup: opt.pickup, finger: opt.finger, vib: e.len >= 3 && !e.pm ? opt.vib : null, dur: Math.max(dur, 0.2), seed: 11 + k * 7 });
     var st = Math.round(swingPos(e.at, r.swing) * e16 * FS), hold = Math.round(holdS * FS), rel = Math.round(0.025 * FS), lp = 0;
     var al = 1 - Math.exp(-2 * Math.PI * 1100 / FS), tau = 0.07 * FS;
     for (var i = 0; i < s.length && i < hold + rel; i++) {
@@ -211,8 +211,8 @@ function rePlay() {
   var a = getAudio(); if (!a) return;
   if (a.state !== 'running') { try { a.resume(); } catch (e) { } }
   if (typeof stopAll === 'function') stopAll();
-  var pr = PICK[input.pick] || PICK.med;
-  var x = renderGridRiff(RE.r, { level: input.level, hardness: pr.hardness, pickPos: pr.pickPos, pickup: input.pickup });
+  var pr = pickOpts();
+  var x = renderGridRiff(RE.r, { level: input.level, hardness: pr.hardness, pickPos: pr.pickPos, pickup: input.pickup, finger: pr.finger, vib: pr.vib });
   var buf = a.createBuffer(1, x.length, FS); buf.getChannelData(0).set(x);
   var src = a.createBufferSource(), g = a.createGain(); src.buffer = buf; src.loop = true;
   g.gain.value = 2.5 * (+$('volSl').value); src.connect(g); g.connect(a.destination);

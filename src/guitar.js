@@ -107,9 +107,26 @@ var GTR = (function () {
       t += 0.011 + 0.008 * rnd(); // strum spacing (down-stroke)
     }
     // pick attack click
-    var ns = Math.round(0.004 * FS), prev = 0;
-    for (k = 0; k < ns; k++) { var z = (rnd() * 2 - 1) * (1 - k / ns); mix[k] += 0.04 * opt.hardness * (z - prev); prev = z; }
+    // pick attack click (a fingertip gives a soft thump instead)
+    var ns = Math.round((opt.finger ? 0.008 : 0.004) * FS), prev = 0;
+    for (k = 0; k < ns; k++) {
+      var z = (rnd() * 2 - 1) * (1 - k / ns);
+      if (opt.finger) { prev += 0.08 * (z - prev); mix[k] += 0.03 * opt.hardness * prev * Math.sin(Math.PI * k / ns); }
+      else { mix[k] += 0.04 * opt.hardness * (z - prev); prev = z; }
+    }
     biquadLP(mix, pu.f, pu.q);
+    // finger vibrato: a gently swinging delay bends the pitch up and down, starting a moment after the note
+    if (opt.vib && opt.vib.cents > 0) {
+      var vr = opt.vib.rate || 5.5, A = (Math.pow(2, opt.vib.cents / 1200) - 1) * FS / (2 * Math.PI * vr);
+      var on = Math.round((opt.vib.onset || 0.25) * FS), rp = Math.round(0.35 * FS), vy = new Float64Array(n);
+      for (k = 0; k < n; k++) {
+        if (k <= on) { vy[k] = mix[k]; continue; }
+        var env = Math.min(1, (k - on) / rp), dd = A * env * (1 - Math.cos(2 * Math.PI * vr * (k - on) / FS));
+        var pos = k - dd, i0 = Math.floor(pos), fr = pos - i0;
+        vy[k] = i0 >= 0 ? mix[i0] * (1 - fr) + mix[Math.min(n - 1, i0 + 1)] * fr : 0;
+      }
+      mix = vy;
+    }
     // DC block
     var x1 = 0, y1 = 0, R = 1 - 2 * Math.PI * 20 / FS, pk = 0;
     for (k = 0; k < n; k++) { var y = mix[k] - x1 + R * y1; x1 = mix[k]; y1 = y; mix[k] = y; if (Math.abs(y) > pk) pk = Math.abs(y); }

@@ -1,0 +1,11 @@
+const T=require('./tsound.js'), NL=require('./netlist.js'), SIM=require('./sim.js'), B=require('./blocks_data.js');
+const fs=require('fs'); const src=fs.readFileSync('blocks_ui.js','utf8');
+global.blkInstantiate=B.blkInstantiate; global.blkLink=B.blkLink;
+const a=src.indexOf('var BLOCK_PRESETS'), b=src.indexOf('function buildPreset'), e2=src.indexOf('\n}', b)+2;
+eval(src.slice(a,e2).replace('var BLOCK_PRESETS','global.BLOCK_PRESETS').replace('function presetKnobs','global.presetKnobs=function').replace('function buildPreset','global.buildPreset=function'));
+const ps=fs.readFileSync('players.js','utf8'); eval(ps.slice(ps.indexOf('var PLAYERS'), ps.indexOf('var PLAYER_SOURCES')).replace('var PLAYERS','global.PLAYERS'));
+const x=renderRiff(RIFF_NAMES[0],{level:0.2,hardness:0.55,pickPos:0.15,pickup:'bridge-hb'});
+let xin=0; for(const v of x) xin+=v*v; xin=Math.sqrt(xin/x.length);
+for (const k in PLAYERS) PLAYERS[k].rigs.forEach((R,i)=>{ const c=buildPreset({blocks:R.blocks,links:R.links}); const nl=NL.buildNetlist(c,9); const e=SIM.makeEngine(Object.assign({fs:44100},nl.job)); e.dcop();
+ const y=[]; for(const v of x){e.step(v); y.push(e.V[nl.outNet]);} const m=y.reduce((s,v)=>s+v,0)/y.length; let r=0; for(const v of y) r+=(v-m)**2; r=Math.sqrt(r/y.length);
+ console.log(k, i, (20*Math.log10(r/xin)).toFixed(1),'dB', nl.errors.join(';')); });
