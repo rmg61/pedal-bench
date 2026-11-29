@@ -41,6 +41,27 @@ function blkControls(b, all) {
 function blkLinks() {
   return circuit.wires.filter(function (w) { return w.link && blockById(w.lf) && blockById(w.lt) && partById(w.a.split(':')[0]) && partById(w.b.split(':')[0]); });
 }
+// Grid snapping for blocks (on/off is remembered in this browser)
+var BLK_SNAP = 20, blkSnapOn = true;
+try { blkSnapOn = localStorage.getItem('pb-snap') !== '0'; } catch (e) { }
+function blkSnap(v) { return blkSnapOn ? Math.round(v / BLK_SNAP) * BLK_SNAP : Math.round(v); }
+// Block ports with nothing connected to them: [{b, pt}]
+function blkOpenPorts() {
+  var used = {};
+  blkLinks().forEach(function (w) { used[w.lf + '|out'] = 1; used[w.lt + '|' + (w.lp || 'in')] = 1; });
+  var other = {};   // port pins wired (in the schematic) to something outside their own block
+  circuit.wires.forEach(function (w) {
+    if (w.link || w.blk) return;
+    var a = blkOfPin(w.a), b = blkOfPin(w.b);
+    if (a !== b || !a) { other[w.a] = 1; other[w.b] = 1; }
+  });
+  var out = [];
+  (circuit.blocks || []).forEach(function (b) {
+    if (b.type === 'loose' || !BLOCKS[b.type]) return;
+    blkPorts(b).forEach(function (pt) { if (!used[b.id + '|' + pt] && !other[b.ports[pt]]) out.push({ b: b, pt: pt }); });
+  });
+  return out;
+}
 function blkOfPin(key) { var p = partById(key.split(':')[0]); return p && p.blk ? blockById(p.blk) : null; }
 
 // Bring block bookkeeping up to date after schematic edits
@@ -91,6 +112,7 @@ function addBlock(type, bx, by, dropW) {
   pushUndo();
   circuit.blocks = circuit.blocks || [];
   var lw = dropW ? linkNear(dropW[0], dropW[1]) : null;
+  bx = blkSnap(bx); by = blkSnap(by);
   var b = blkInstantiate(circuit, type, bx, by, newIdFn);
   b._x0 = bx; b._y0 = by;
   if (lw && insertIntoLink(b, lw)) {
@@ -155,6 +177,7 @@ function applyDiode(b) {
 function renderBlocks() {
   var h = '';
   var blocks = circuit.blocks || [];
+  var openP = {}; blkOpenPorts().forEach(function (o) { openP[o.b.id + '|' + o.pt] = 1; });
   var probeNet = probe != null && sim.result ? sim.result.pinNet[probe] : null;
   // schematic-made connections between blocks (dotted)
   circuit.wires.forEach(function (w) {
@@ -213,7 +236,7 @@ function renderBlocks() {
     blkPorts(b).forEach(function (pt) {
       var q = blkPortPos(b, pt), ok = !!(b.ports[pt] && partById(b.ports[pt].split(':')[0]));
       h += '<circle class="bporthit" data-port="' + b.id + '|' + pt + '" cx="' + q[0] + '" cy="' + q[1] + '" r="18"><title>' + (pt === 'out' ? 'Output: drag onto another block to connect' : 'Input: drag from here to connect, or drag a wire off to disconnect') + '</title></circle>' +
-        '<circle class="bport' + (pt === 'out' ? ' out' : '') + (ok ? '' : ' dead') + (linking && linking.port === pt && linking.bid === b.id ? ' hot' : '') + '" cx="' + q[0] + '" cy="' + q[1] + '" r="8"/>';
+        '<circle class="bport' + (pt === 'out' ? ' out' : '') + (ok ? '' : ' dead') + (openP[b.id + '|' + pt] ? ' open' : '') + (linking && linking.port === pt && linking.bid === b.id ? ' hot' : '') + '" cx="' + q[0] + '" cy="' + q[1] + '" r="8"/>';
       var PL = BLOCKS[b.type] && BLOCKS[b.type].portLabels;
       if (PL && PL[pt]) h += '<text class="bsub" x="' + (q[0] + 11) + '" y="' + (q[1] + 4) + '">' + PL[pt] + '</text>';
     });
@@ -384,7 +407,7 @@ function blkMove(ev) {
       bdrag.part.props[bdrag.prop] = np; render(); renderKnobs(); scheduleSim(150);
     }
   } else if (bdrag.kind === 'block') {
-    var nx = Math.round((w[0] - bdrag.ox) / 10) * 10, ny = Math.round((w[1] - bdrag.oy) / 10) * 10;
+    var nx = blkSnap(w[0] - bdrag.ox), ny = blkSnap(w[1] - bdrag.oy);
     $('bin').classList.toggle('trash', overBin(ev));
     if (nx !== bdrag.b.x || ny !== bdrag.b.y) {
       if (!bdrag.moved) { undoStack.push(bdrag.undo); redoStack.length = 0; updateUndoBtns(); bdrag.moved = true; }

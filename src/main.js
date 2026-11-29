@@ -1476,6 +1476,55 @@ $('undoBtn').addEventListener('click', undo);
 $('redoBtn').addEventListener('click', redo);
 $('supplySel').addEventListener('change', function () { supply = +this.value; changed(); });
 $('biasChk').addEventListener('change', function () { showBias = this.checked; render(); });
+// ---------- grid, snap and the incomplete-connection notifier
+function connIssues() {
+  var out = [];
+  if (mode === 'blocks') {
+    blkOpenPorts().forEach(function (o) {
+      var T = BLOCKS[o.b.type], nm = T ? T.name : o.b.type, PL = T && T.portLabels;
+      var what = o.pt === 'out' ? 'output' : (PL && PL[o.pt] ? PL[o.pt] + ' input' : (o.pt === 'in' ? 'input' : 'input ' + o.pt.replace(/^in/, '')));
+      out.push({ at: blkPortPos(o.b, o.pt), text: nm + ': ' + what + ' not connected' });
+    });
+  } else {
+    circuit.parts.forEach(function (p) {
+      if (p.type === 'gnd' || p.type === 'vcc') return;
+      pinPositions(p).forEach(function (q, i) { if (!pinConn[p.id + ':' + i]) out.push({ at: q, text: p.ref + ' ' + ((PINNAMES[p.type] || [])[i] || 'pin ' + (i + 1)) + ' not connected' }); });
+    });
+  }
+  return out;
+}
+var connIdx = 0;
+function updateConnWarn() {
+  var el = $('connWarn'); if (!el) return;
+  var n = connIssues().length;
+  if (!n) { el.classList.remove('show'); connIdx = 0; return; }
+  el.textContent = '⚠ ' + n + (mode === 'blocks' ? ' block connection' + (n > 1 ? 's' : '') + ' missing' : ' pin' + (n > 1 ? 's' : '') + ' not connected') + ' · show';
+  el.classList.add('show');
+}
+function showNextConn() {
+  var L = connIssues(); if (!L.length) return;
+  var it = L[connIdx++ % L.length], r = svg.getBoundingClientRect();
+  if (view.s < 0.8) view.s = 0.8;
+  view.tx = r.width / 2 - it.at[0] * view.s; view.ty = r.height / 2 - it.at[1] * view.s;
+  render();
+  var NS = 'http://www.w3.org/2000/svg';
+  [0, 350].forEach(function (d) { setTimeout(function () { var c = document.createElementNS(NS, 'circle'); c.setAttribute('class', 'flashring'); c.setAttribute('cx', it.at[0]); c.setAttribute('cy', it.at[1]); c.setAttribute('r', 6); $('world').appendChild(c); setTimeout(function () { c.remove(); }, 1300); }, d); });
+  toast(it.text + (L.length > 1 ? ' (' + ((connIdx - 1) % L.length + 1) + ' of ' + L.length + ')' : ''));
+}
+var gridOn = true; try { gridOn = localStorage.getItem('pb-grid') !== '0'; } catch (e) { }
+function syncGridBtns() {
+  svg.classList.toggle('nogrid', !gridOn);
+  $('gridBtn').classList.toggle('on', gridOn); $('snapBtn').classList.toggle('on', blkSnapOn);
+}
+$('gridBtn').onclick = function () { gridOn = !gridOn; try { localStorage.setItem('pb-grid', gridOn ? '1' : '0'); } catch (e) { } syncGridBtns(); };
+$('snapBtn').onclick = function () {
+  blkSnapOn = !blkSnapOn; try { localStorage.setItem('pb-snap', blkSnapOn ? '1' : '0'); } catch (e) { } syncGridBtns();
+  toast(blkSnapOn ? 'Blocks snap to the grid when you move them.' : 'Snap off: blocks move freely.');
+};
+$('connWarn').onclick = showNextConn;
+syncGridBtns();
+var renderNoWarn = render;
+render = function () { renderNoWarn(); updateConnWarn(); };
 $('zIn').onclick = function () { zoomAt(1.2); }; $('zOut').onclick = function () { zoomAt(1 / 1.2); }; $('zFit').onclick = fitView;
 $('helpBtn').onclick = function () { $('help').style.display = 'flex'; };
 $('helpClose').onclick = function () { $('help').style.display = 'none'; };
@@ -1508,7 +1557,7 @@ if (saved) {
   } catch (e) { }
 }
 // expose for testing
-window.__pb = { get sim() { return sim; }, get circuit() { return circuit; }, play: play, setMode: setMode, get mode() { return mode; }, get rt() { return RT; }, printDoc: function (w) { $('printDoc').innerHTML = buildPrintDoc(w || { sch: 1, blk: 1, bom: 1 }); return $('printDoc').querySelectorAll('.psheet').length; }, ampTest: function (model, set, sig) {
+window.__pb = { changed: function () { changed(); }, get sim() { return sim; }, get circuit() { return circuit; }, play: play, setMode: setMode, get mode() { return mode; }, get rt() { return RT; }, printDoc: function (w) { $('printDoc').innerHTML = buildPrintDoc(w || { sch: 1, blk: 1, bom: 1 }); return $('printDoc').querySelectorAll('.psheet').length; }, ampTest: function (model, set, sig) {
     // render a signal through one amp model offline; returns loudness and harmonic distortion
     var A = Object.assign(ampDefaults(model), set || {}), x = sig === 'sine' ? null : makeInput();
     var n = x ? x.length : FS, oc = new OfflineAudioContext(2, n, FS), buf = oc.createBuffer(1, n, FS), d = buf.getChannelData(0);
