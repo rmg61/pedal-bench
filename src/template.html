@@ -133,6 +133,9 @@ button.mini{padding:2px 9px;font-size:11px;letter-spacing:0;text-transform:none;
 #scopeWrap{position:relative;grid-row:4;grid-column:1;background:#0d0f12;border-top:1px solid var(--line);display:flex;flex-direction:column;min-width:0}
 #scope{height:var(--scopeH,150px)}
 #app.noscope #scope{display:none}
+#scopeOpen{display:none}
+@media (min-width:761px){#app.scopeclosed #scopeWrap{display:none}#app.scopeclosed #scopeOpen{display:inline-block}}
+@media (max-width:760px){#scopeClose{display:none}}
 #scopeBar{display:flex;align-items:center;gap:10px;padding:6px 10px;border-bottom:1px solid #1d2027;font-size:12px;color:var(--dim)}
 #scopeBar b{color:var(--text);letter-spacing:.1em;font-size:11px}
 #scopeBar .pos{flex:1;display:flex;align-items:center;gap:8px}
@@ -280,6 +283,7 @@ details.more{margin-top:6px}details.more summary{cursor:pointer;color:var(--dim)
 #playerInfo .prow{display:flex;flex-wrap:wrap;gap:6px;margin:7px 0 5px}
 #playerInfo .prow button{white-space:normal;text-align:left}
 #playerInfo .pnote{color:var(--dim);font-size:11px}
+#side .row select{min-width:0;max-width:100%;text-overflow:ellipsis}
 #noteSel{width:100%;max-width:100%;min-width:0;text-overflow:ellipsis}
 .modal .box.rebox{width:min(1040px,97vw);max-width:none}
 .rehead{flex-wrap:wrap;gap:8px;align-items:center}.rehead label{display:flex;align-items:center;gap:5px;font-size:12px;color:var(--dim)}
@@ -429,7 +433,7 @@ body.resizing{user-select:none}body.resizing *{cursor:inherit!important}
       </g>
     </svg>
     <div class="seg modesw" id="modeSw" title="Switch between building blocks and the real schematic"><button data-mode="blocks" class="on">▦ Blocks</button><button data-mode="schematic">⏚ Schematic</button></div>
-    <div id="zoomCtl"><button id="zIn" title="Zoom in">+</button><button id="zOut" title="Zoom out">−</button><button id="zFit" title="Fit circuit">Fit</button><button id="gridBtn" class="tog" title="Show or hide the grid">▦ Grid</button><button id="snapBtn" class="tog" title="Snap blocks to the grid when you move them">⌗ Snap</button></div><button id="connWarn" title="Click to show the next one"></button>
+    <div id="zoomCtl"><button id="zIn" title="Zoom in">+</button><button id="zOut" title="Zoom out">−</button><button id="zFit" title="Fit circuit">Fit</button><button id="gridBtn" class="tog" title="Show or hide the grid">▦ Grid</button><button id="snapBtn" class="tog" title="Snap blocks to the grid when you move them">⌗ Snap</button><button id="scopeOpen" title="Open the waveform window">〰 Scope</button></div><button id="connWarn" title="Click to show the next one"></button>
     <div id="restoreBar"><span>Your last design was saved in this browser.</span><button id="restoreBtn">Restore it</button><button id="restoreX">✕</button></div>
     <div id="sideSplit" title="Drag to resize the side panel · double-click to reset"></div><div id="selBar"></div><div id="pedalPanel"></div><div id="toast"></div><input id="kedit" type="text" inputmode="decimal" spellcheck="false">
     <div id="hint">Drag parts up from the parts box below (scroll it sideways for more). Drag from a pin to another pin to wire them. <b>Change a value:</b> click a part and type in the box above it (or double-click the part). <b>Delete:</b> click a part or wire and press ✕ Delete (or the Delete key), or drag a part back onto the parts box. <b>Move a wire:</b> drag it sideways (double-click to reset). <b>R</b> rotate · <b>F</b> flip · <b>Space</b> play</div>
@@ -445,7 +449,7 @@ body.resizing{user-select:none}body.resizing *{cursor:inherit!important}
       <span style="margin-left:8px">Window</span>
       <select id="winSel"><option value="5">5 ms</option><option value="10">10 ms</option><option value="20" selected>20 ms</option><option value="50">50 ms</option><option value="100">100 ms</option><option value="0">Whole note</option></select>
       <div class="pos"><span>at</span><input type="range" id="posSl" min="0" max="1975" value="250"><span id="posTxt" style="font-family:var(--mono);min-width:56px">250 ms</span></div>
-      <button id="scopeToggle" style="padding:2px 9px" title="Hide or show the scope to make the board bigger">Hide scope</button>
+      <button id="scopeToggle" style="padding:2px 9px" title="Hide or show the scope to make the board bigger">Hide scope</button><button id="scopeClose" style="padding:2px 9px" title="Close the waveform window (reopen it with the 〰 Scope button above the board)">✕</button>
     </div>
     <canvas id="scope"></canvas>
   </section>

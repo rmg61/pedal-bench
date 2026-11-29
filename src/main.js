@@ -1240,6 +1240,14 @@ $('scopeToggle').addEventListener('click', function () {
   try { localStorage.setItem('pedalbench.noscope', hide ? '1' : ''); } catch (e) { }
   requestAnimationFrame(function () { fitView(); drawScope(); });
 });
+function setScopeClosed(c) {
+  $('app').classList.toggle('scopeclosed', c);
+  try { localStorage.setItem('pedalbench.scopeclosed', c ? '1' : ''); } catch (e) { }
+  setTimeout(function () { drawScope(); render(); }, 0);
+}
+$('scopeClose').onclick = function () { setScopeClosed(true); };
+$('scopeOpen').onclick = function () { setScopeClosed(false); };
+try { if (localStorage.getItem('pedalbench.scopeclosed')) $('app').classList.add('scopeclosed'); } catch (e) { }
 try { if (localStorage.getItem('pedalbench.noscope')) { $('app').classList.add('noscope'); $('scopeToggle').textContent = 'Show scope'; } } catch (e) { }
 $('bin').addEventListener('wheel', function (ev) { if (Math.abs(ev.deltaY) > Math.abs(ev.deltaX)) { this.scrollLeft += ev.deltaY; ev.preventDefault(); } }, { passive: false });
 $('posSl').addEventListener('input', function () { $('posTxt').textContent = this.value + ' ms'; drawScope(); });
