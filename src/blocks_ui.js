@@ -206,17 +206,23 @@ function renderBlocks() {
   });
   blkLinks().forEach(function (w) {
     var a = blockById(w.lf), b = blockById(w.lt);
-    var p1 = blkPortPos(a, 'out'), p2 = blkPortPos(b, w.lp), c = Math.max(40, Math.abs(p2[0] - p1[0]) / 2), back = p2[0] < p1[0] + 20, d;
+    var p1 = blkPortPos(a, 'out'), p2 = blkPortPos(b, w.lp), c = Math.max(40, Math.abs(p2[0] - p1[0]) / 2), back = p2[0] < p1[0] + 20, d, bo = w.bo || [0, 0], M = null;
     if (back) {
       // a backward (feedback) connection: loop out to the right, under the blocks, and back in from the left
       var yb = 0; (circuit.blocks || []).forEach(function (o) { var so = blkSize(o); if (o.x + so[0] > p2[0] - 30 && o.x < p1[0] + 30) yb = Math.max(yb, o.y + so[1]); });
-      yb += 36;
+      yb += 36 + bo[1];
       d = 'M' + p1[0] + ' ' + p1[1] + 'C' + (p1[0] + 60) + ' ' + p1[1] + ' ' + (p1[0] + 60) + ' ' + yb + ' ' + (p1[0] + 10) + ' ' + yb +
         'L' + (p2[0] - 10) + ' ' + yb + 'C' + (p2[0] - 60) + ' ' + yb + ' ' + (p2[0] - 60) + ' ' + p2[1] + ' ' + p2[0] + ' ' + p2[1];
+    } else if (w.bo) {
+      // moved link: a smooth path through its dragged middle point
+      M = [(p1[0] + p2[0]) / 2 + bo[0], (p1[1] + p2[1]) / 2 + bo[1]];
+      var c1 = Math.max(30, Math.abs(M[0] - p1[0]) / 2), c2 = Math.max(30, Math.abs(p2[0] - M[0]) / 2), k = Math.min(c1, c2);
+      d = 'M' + p1[0] + ' ' + p1[1] + 'C' + (p1[0] + c1) + ' ' + p1[1] + ' ' + (M[0] - k) + ' ' + M[1] + ' ' + M[0] + ' ' + M[1] +
+        'C' + (M[0] + k) + ' ' + M[1] + ' ' + (p2[0] - c2) + ' ' + p2[1] + ' ' + p2[0] + ' ' + p2[1];
     } else d = 'M' + p1[0] + ' ' + p1[1] + 'C' + (p1[0] + c) + ' ' + p1[1] + ' ' + (p2[0] - c) + ' ' + p2[1] + ' ' + p2[0] + ' ' + p2[1];
     var isSel = sel && sel.kind === 'link' && sel.id === w.id;
     var isProbe = probeNet != null && sim.result.pinNet[w.a] === probeNet;
-    var mid = back ? [(p1[0] + p2[0]) / 2, yb] : bezPt(bezier(p1, p2), 0.5);
+    var mid = back ? [(p1[0] + p2[0]) / 2, yb] : M || bezPt(bezier(p1, p2), 0.5);
     h += '<g class="lgrp' + (isSel ? ' sel' : '') + '"><path class="blink' + (back ? ' fback' : '') + (isSel ? ' sel' : '') + (isProbe ? ' probe' : '') + '" d="' + d + '"/>' + (back ? '<text class="fblbl" x="' + mid[0] + '" y="' + (mid[1] - 8) + '" text-anchor="middle">feedback ↺</text>' : '') + '<path class="wirehit" data-link="' + w.id + '" d="' + d + '"><title>Click to select or probe this signal</title></path>' +
       '<g class="ldel"><circle data-dellink="' + w.id + '" cx="' + mid[0] + '" cy="' + mid[1] + '" r="11"><title>Disconnect</title></circle><path d="M' + (mid[0] - 4) + ' ' + (mid[1] - 4) + 'l8 8m0 -8l-8 8"/></g></g>';
   });
@@ -340,6 +346,7 @@ function insertIntoLink(nb, w) {
   return true;
 }
 function overBin(ev) { var r = $('bin').getBoundingClientRect(); return ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top && ev.clientY <= r.bottom; }
+var lastLinkClick = { id: null, t: 0 };
 function blkDown(ev) {
   var t = ev.target, w = toWorld(ev.clientX, ev.clientY), d = t.dataset || {};
   if (d.kedit) { ev.preventDefault(); ev.stopPropagation(); setTimeout(function () { openKnobEdit(t); }, 0); return; }
@@ -382,6 +389,11 @@ function blkDown(ev) {
   }
   if (d.link) {
     sel = { kind: 'link', id: d.link }; probe = wireById(d.link).a;
+    var lw = wireById(d.link), now = Date.now();
+    if (lastLinkClick.id === lw.id && now - lastLinkClick.t < 450) { lastLinkClick.id = null; if (lw.bo) { pushUndo(); delete lw.bo; persist(); render(); toast('Wire path reset.'); } return; }
+    lastLinkClick = { id: lw.id, t: now };
+    bdrag = { kind: 'link', w: lw, sx: w[0], sy: w[1], csx: ev.clientX, csy: ev.clientY, bo0: (lw.bo || [0, 0]).slice(), moved: false, undo: snapshot() };
+    svg.setPointerCapture(ev.pointerId);
     render(); renderSide(); drawScope(); return;
   }
   bdrag = { kind: 'pan', sx: ev.clientX, sy: ev.clientY, tx: view.tx, ty: view.ty, moved: false };
@@ -424,6 +436,12 @@ function blkMove(ev) {
     drawLinkRubber(w[0], w[1]); return;
   }
   if (!bdrag) return;
+  if (bdrag.kind === 'link') {
+    if (!bdrag.moved && Math.hypot(ev.clientX - bdrag.csx, ev.clientY - bdrag.csy) < 5) return;
+    var st = blkSnapOn ? 10 : 1, nb = [Math.round((bdrag.bo0[0] + w[0] - bdrag.sx) / st) * st, Math.round((bdrag.bo0[1] + w[1] - bdrag.sy) / st) * st];
+    if (!bdrag.moved) { undoStack.push(bdrag.undo); redoStack.length = 0; updateUndoBtns(); bdrag.moved = true; }
+    bdrag.w.bo = nb; render(); return;
+  }
   if (bdrag.kind === 'knob') {
     // 20 px per step of 1 (Shift: 200 px, for fine settings); the centre click only applies without Shift
     bdrag.v = Math.max(0, Math.min(10, bdrag.v + (bdrag.sy - ev.clientY) / (ev.shiftKey ? 200 : 20))); bdrag.sy = ev.clientY;
@@ -457,6 +475,7 @@ function blkUp(ev) {
   }
   if (!bdrag) return;
   if (bdrag.kind === 'knob' && bdrag.moved) { persist(); renderInspectorSoft(); }
+  if (bdrag.kind === 'link') { if (bdrag.moved) persist(); bdrag = null; return; }
   if (bdrag.kind === 'block') {
     $('bin').classList.remove('trash');
     if (overBin(ev)) { var bb = bdrag.b; bdrag = null; deleteBlock(bb); sel = null; changed(); return; }
@@ -467,6 +486,7 @@ function blkUp(ev) {
 }
 function blkDbl(ev) {
   var d = ev.target.dataset || {};
+  if (d.link) { var lw = wireById(d.link); if (lw && lw.bo) { pushUndo(); delete lw.bo; persist(); render(); toast('Wire path reset.'); } return; }
   if (d.block) { var b = blockById(d.block); setMode('schematic', b); }
 }
 function fitBlocks() {

@@ -273,10 +273,12 @@ function computeConnections() {
 }
 function wirePoints(w) {
   var a = pinPos(w.a), b = pinPos(w.b); if (!a || !b) return null;
-  var c = w.v ? [a[0], b[1]] : [b[0], a[1]];
-  return [a, c, b];
+  if (w.m == null) { var c = w.v ? [a[0], b[1]] : [b[0], a[1]]; return [a, c, b]; }
+  // moved wire: the free middle segment sits at x = m (horizontal-first) or y = m (vertical-first)
+  var pts = w.v ? [a, [a[0], w.m], [b[0], w.m], b] : [a, [w.m, a[1]], [w.m, b[1]], b];
+  return pts.filter(function (p, i) { return !i || p[0] !== pts[i - 1][0] || p[1] !== pts[i - 1][1]; });
 }
-var hlNet = -1;
+var hlNet = -1, lastWireClick = { id: null, t: 0 };
 function netOfPin(key) { return sim.nl && sim.nl.pinNet ? sim.nl.pinNet[key] : undefined; }
 function render() {
   if (mode === 'blocks') {
@@ -481,7 +483,23 @@ svg.addEventListener('pointerdown', function (ev) {
   }
   if (t.dataset.wire) {
     sel = { kind: 'wire', id: t.dataset.wire };
-    var wr = wireById(t.dataset.wire); probe = wr.a;
+    var wr = wireById(t.dataset.wire); probe = wr.a; var wnow = Date.now();
+    if (lastWireClick.id === wr.id && wnow - lastWireClick.t < 450) {   // double-click: reset a moved wire, or flip its corner
+      lastWireClick.id = null; pushUndo();
+      if (wr.m != null) { delete wr.m; toast('Wire path reset.'); } else wr.v = !wr.v;
+      persist(); render(); return;
+    }
+    lastWireClick = { id: wr.id, t: wnow };
+    // grab the segment under the pointer: dragging slides it sideways and the corners follow
+    var pts = wirePoints(wr), best = null, bd = 1e9;
+    for (var si = 0; si + 1 < pts.length; si++) {
+      var A = pts[si], B = pts[si + 1], horiz = A[1] === B[1] && A[0] !== B[0];
+      var dd = horiz ? Math.abs(w[1] - A[1]) + Math.max(0, Math.min(A[0], B[0]) - w[0], w[0] - Math.max(A[0], B[0]))
+                     : Math.abs(w[0] - A[0]) + Math.max(0, Math.min(A[1], B[1]) - w[1], w[1] - Math.max(A[1], B[1]));
+      if (dd < bd) { bd = dd; best = horiz; }
+    }
+    drag = { kind: 'wire', id: wr.id, horiz: !!best, sx: ev.clientX, sy: ev.clientY, moved: false, undo: snapshot() };
+    svg.setPointerCapture(ev.pointerId);
     render(); renderSide(); drawScope(); return;
   }
   // background → pan / deselect
@@ -505,6 +523,16 @@ svg.addEventListener('pointermove', function (ev) {
     $('bin').classList.toggle('trash', overBin && drag.moved); drag.overBin = overBin;
     return;
   }
+  if (drag && drag.kind === 'wire') {
+    if (!drag.moved && Math.hypot(ev.clientX - drag.sx, ev.clientY - drag.sy) < 5) return;
+    var wr = wireById(drag.id); if (!wr) return;
+    var nv = drag.horiz, nm = snap(drag.horiz ? w[1] : w[0]);
+    if (wr.v !== nv || wr.m !== nm) {
+      if (!drag.moved) { undoStack.push(drag.undo); redoStack.length = 0; updateUndoBtns(); }
+      wr.v = nv; wr.m = nm; render();
+    }
+    drag.moved = true; return;
+  }
   if (drag && drag.kind === 'pan') {
     view.tx = drag.tx + ev.clientX - drag.sx; view.ty = drag.ty + ev.clientY - drag.sy;
     if (Math.hypot(ev.clientX - drag.sx, ev.clientY - drag.sy) > 3) drag.moved = true;
@@ -524,6 +552,7 @@ svg.addEventListener('pointerup', function (ev) {
     $('bin').classList.remove('trash');
     if (drag.kind === 'part' && drag.moved && drag.overBin) { undo(); sel = { kind: 'part', id: drag.id }; drag = null; deleteSel(); return; }
     if (drag.kind === 'part' && drag.moved) changed();
+    if (drag.kind === 'wire' && drag.moved) persist();
     if (drag.kind === 'pan') { svg.classList.remove('panning'); if (!drag.moved) { sel = null; render(); renderSide(); } }
     drag = null;
   }
@@ -544,8 +573,7 @@ window.addEventListener('pointerup', function () {
 svg.addEventListener('dblclick', function (ev) {
   if (mode === 'blocks') { blkDbl(ev); return; }
   var t = ev.target;
-  if (t.dataset.wire) { var wr = wireById(t.dataset.wire); pushUndo(); wr.v = !wr.v; changed(); }
-  else if (t.dataset.part) {
+  if (t.dataset.part) {
     var p = partById(t.dataset.part);
     if (p.type === 'switch') { pushUndo(); p.props.on = !p.props.on; changed(); }
     else { sel = { kind: 'part', id: p.id }; render(); var f = $('selBar').querySelector('[data-sbf=value]') || $('selBar').querySelector('[data-sbf]'); if (f) { f.focus(); if (f.select) f.select(); } }
@@ -557,7 +585,7 @@ svg.addEventListener('contextmenu', function (ev) { ev.preventDefault(); });
 
 var defaultHint = $('hint').innerHTML;
 var hintTimer = 0;
-var blocksHint = '<b>Connect:</b> drag from a block’s orange output dot onto another block (or click the dot, then click the block). Drop a new block onto a wire to insert it. <b>Disconnect:</b> drag a wire off its blue input, or hover the wire and click ✕. <b>Delete a block:</b> hover it and click ✕, drag it onto the parts box, or press Delete.';
+var blocksHint = '<b>Connect:</b> drag from a block’s orange output dot onto another block (or click the dot, then click the block). Drop a new block onto a wire to insert it. <b>Disconnect:</b> drag a wire off its blue input, or hover the wire and click ✕. <b>Delete a block:</b> hover it and click ✕, drag it onto the parts box, or press Delete. <b>Move a wire:</b> drag it (double-click to reset). <b>B</b> or the red light: passthrough.';
 function setHint(s) { var h = $('hint'); h.innerHTML = s || (mode === 'blocks' ? blocksHint : defaultHint); h.style.opacity = 1; clearTimeout(hintTimer); if (!s) hintTimer = setTimeout(function () { h.style.opacity = 0; }, mode === 'blocks' ? 30000 : 14000); }
 setHint();
 
@@ -953,7 +981,14 @@ var RIFFS = {
   'Chug · palm-muted E5 (110 bpm)': { bpm: 110, seq: 'mmmmO-mmmmmmG-mm', chords: { m: [40, 47, 52], O: [40, 47, 52], G: [43, 50, 55] } },
   'Lick · A minor pentatonic': { bpm: 110, notes: [57, 60, 62, 64, 67, 64, 62, 60, 57, 60, 62, 60, 57, null, null, null] },
   'Arpeggio · A minor (let ring)': { bpm: 110, notes: [45, 52, 57, 60, 64, 60, 57, 52, 45, 52, 57, 60, 64, 60, 57, 52], ring: 4 },
-  'Staccato stabs · E major': { bpm: 110, seq: 'S..S..S.S...S...', chords: { S: [40, 47, 52, 56, 59, 64] }, stac: 0.45 }
+  'Staccato stabs · E major': { bpm: 110, seq: 'S..S..S.S...S...', chords: { S: [40, 47, 52, 56, 59, 64] }, stac: 0.45 },
+  // original riffs written in the feel of two Dire Straits songs (same key, tempo and picking style, not the songs' actual notes)
+  'Money for Nothing feel · G (134 bpm)': { bpm: 134, mutes: 'gbc',
+    seq: 'gggbcD-g' + 'ggF-gcb.' + 'gggbcD-g' + 'F-D-C-g.',
+    chords: { g: [43], b: [46], c: [48], D: [50, 55], F: [53, 58], C: [48, 53] } },
+  'Sultans of Swing feel · Dm (148 bpm)': { bpm: 148, stac: 0.6,
+    seq: 'D.D..D.C' + '.C..C.B.' + 'B..B.A.A' + '..xyzy.A',
+    chords: { D: [62, 65, 69], C: [60, 64, 67], B: [58, 62, 65], A: [57, 61, 64], x: [64], y: [65], z: [67] } }
 };
 var RIFF_NAMES = Object.keys(RIFFS);
 function riffEvents(rf) {
@@ -962,7 +997,8 @@ function riffEvents(rf) {
     for (i = 0; i < rf.seq.length; i++) {
       var ch = rf.seq[i]; if (ch === '-' || ch === '.') continue;
       var len = 1; while (rf.seq[i + len] === '-') len++;
-      ev.push({ at: i, len: ch === 'm' ? 0.85 : rf.stac ? rf.stac : len, notes: rf.chords[ch], mute: ch === 'm', acc: ch === 'm' ? 0.75 : 1 });
+      var mu = ch === 'm' || (rf.mutes && rf.mutes.indexOf(ch) >= 0);
+      ev.push({ at: i, len: mu ? 0.85 : rf.stac ? Math.min(len, rf.stac * len) : len, notes: rf.chords[ch], mute: mu, acc: mu ? 0.75 : 1 });
     }
   } else {
     for (i = 0; i < rf.notes.length; i++) {

@@ -116,7 +116,7 @@ button.mini{padding:2px 9px;font-size:11px;letter-spacing:0;text-transform:none;
 .wire.hl{stroke:var(--hl)}
 .wire.sel{stroke:var(--sel);stroke-width:3}
 .wire.probe{stroke:var(--probe)}
-.wirehit{fill:none;stroke:transparent;stroke-width:12;cursor:pointer}
+.wirehit{fill:none;stroke:transparent;stroke-width:12;cursor:move}
 .pin{fill:var(--board);stroke:#7fa395;stroke-width:1.4;cursor:crosshair}
 .pin.open{stroke:#e5a35a}
 .pin:hover,.pin.hot{fill:var(--hl);stroke:var(--hl)}
@@ -276,6 +276,7 @@ details.more{margin-top:6px}details.more summary{cursor:pointer;color:var(--dim)
 @keyframes openpulse{50%{stroke:#ffe0a8;stroke-width:5}}
 @keyframes flashring{from{r:6px;opacity:1}to{r:40px;opacity:0}}
 @media (max-width:760px){#zoomCtl{top:54px}#connWarn{top:104px;font-size:12px}}
+#noteSel{width:100%;max-width:100%;min-width:0;text-overflow:ellipsis}
 #toast{position:absolute;left:50%;top:52px;transform:translateX(-50%);max-width:80%;background:#1d2430;border:1px solid #3a4a62;color:#dfe8f5;padding:8px 14px;border-radius:8px;font-size:13px;line-height:1.5;box-shadow:0 8px 24px rgba(0,0,0,.5);z-index:7;opacity:0;pointer-events:none;transition:opacity .25s}
 #toast.show{opacity:1}
 #pedalPanel{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);display:none;z-index:7;max-width:calc(100% - 24px);
@@ -393,7 +394,7 @@ details.more{margin-top:6px}details.more summary{cursor:pointer;color:var(--dim)
     <div id="zoomCtl"><button id="zIn" title="Zoom in">+</button><button id="zOut" title="Zoom out">−</button><button id="zFit" title="Fit circuit">Fit</button><button id="gridBtn" class="tog" title="Show or hide the grid">▦ Grid</button><button id="snapBtn" class="tog" title="Snap blocks to the grid when you move them">⌗ Snap</button></div><button id="connWarn" title="Click to show the next one"></button>
     <div id="restoreBar"><span>Your last design was saved in this browser.</span><button id="restoreBtn">Restore it</button><button id="restoreX">✕</button></div>
     <div id="selBar"></div><div id="pedalPanel"></div><div id="toast"></div><input id="kedit" type="text" inputmode="decimal" spellcheck="false">
-    <div id="hint">Drag parts up from the parts box below (scroll it sideways for more). Drag from a pin to another pin to wire them. <b>Change a value:</b> click a part and type in the box above it (or double-click the part). <b>Delete:</b> click a part or wire and press ✕ Delete (or the Delete key), or drag a part back onto the parts box. <b>R</b> rotate · <b>F</b> flip · <b>Space</b> play</div>
+    <div id="hint">Drag parts up from the parts box below (scroll it sideways for more). Drag from a pin to another pin to wire them. <b>Change a value:</b> click a part and type in the box above it (or double-click the part). <b>Delete:</b> click a part or wire and press ✕ Delete (or the Delete key), or drag a part back onto the parts box. <b>Move a wire:</b> drag it sideways (double-click to reset). <b>R</b> rotate · <b>F</b> flip · <b>Space</b> play</div>
     <div id="tip"></div>
   </section>
 
